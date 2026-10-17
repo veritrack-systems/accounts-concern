@@ -1,0 +1,17 @@
+title = "local placeholders"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Published Turnstile test keys and local development placeholders"
+paths = [
+  '''\.env\.example$''',
+  '''infra/docker-compose\.dev\.yml$''',
+]
+regexes = [
+  '''1x00000000000000000000AA''',
+  '''1x0000000000000000000000000000000AA''',
+  '''dev-insecure-key''',
+  '''test-secret-key-not-for-production-use''',
+]

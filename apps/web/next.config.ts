@@ -1,0 +1,21 @@
+import path from "node:path";
+import type { NextConfig } from "next";
+import { loadEnvConfig } from "@next/env";
+import { SECURITY_HEADERS } from "./lib/security";
+
+loadEnvConfig(path.join(process.cwd(), "../.."));
+
+const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  transpilePackages: ["@accounts/brand"],
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: SECURITY_HEADERS.map((header) => ({ key: header.key, value: header.value })),
+      },
+    ];
+  },
+};
+
+export default nextConfig;

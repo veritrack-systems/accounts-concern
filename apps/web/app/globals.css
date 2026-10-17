@@ -1,0 +1,78 @@
+@import "tailwindcss";
+@import "@accounts/brand/tokens.css";
+
+@theme inline {
+  --color-midnight: var(--brand-midnight);
+  --color-gold: var(--brand-gold);
+  --color-terracotta: var(--brand-terracotta);
+  --color-kente-green: var(--brand-kente-green);
+  --color-sand: var(--brand-sand);
+  --color-muted: var(--brand-muted);
+  --color-clay: var(--brand-clay);
+  --color-forest: var(--brand-forest);
+  --color-white: var(--brand-white);
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", sans-serif;
+  --font-serif: var(--font-source-serif), "Source Serif 4", Georgia, serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background: var(--brand-sand);
+  color: var(--brand-midnight);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-midnight);
+  outline-offset: 3px;
+}
+
+.bg-midnight :focus-visible,
+.bg-midnight:focus-visible {
+  outline-color: var(--brand-gold);
+}
+
+.rich-text h2 {
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 1.75rem;
+  line-height: 1.25;
+  color: var(--brand-midnight);
+}
+
+.rich-text p,
+.rich-text ul {
+  margin-top: 1rem;
+  color: var(--brand-muted);
+  font-size: 1.05rem;
+  line-height: 1.7;
+}
+
+.rich-text ul {
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
+.rich-text a {
+  color: var(--brand-clay);
+  text-underline-offset: 3px;
+}
+
+.rich-text a:hover {
+  text-decoration: underline;
+}
+
+.rich-text strong {
+  color: var(--brand-midnight);
+  font-weight: 650;
+}

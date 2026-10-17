@@ -1,0 +1,24 @@
+{
+  "name": "accounts-concern",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @accounts/web",
+    "build": "npm run build --workspace @accounts/web",
+    "start": "npm run start --workspace @accounts/web",
+    "lint": "npm run lint --workspace @accounts/web",
+    "typecheck": "npm run typecheck --workspace @accounts/web",
+    "test": "npm run test --workspace @accounts/web",
+    "test:e2e": "npm run test:e2e --workspace @accounts/web",
+    "check:firm": "node scripts/check-firm-literals.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "overrides": {
+    "postcss": "8.5.30"
+  }
+}
