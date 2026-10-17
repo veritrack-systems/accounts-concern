@@ -65,3 +65,7 @@ jobs:
         with:
           languages: ${{ matrix.language }}
       - uses: github/codeql-action/analyze@v3
+        with:
+          # This repository does not have GitHub code scanning enabled, so the
+          # SARIF upload fails even when the analysis itself succeeds.
+          upload: false
