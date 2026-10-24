@@ -61,10 +61,10 @@ jobs:
         language: ["javascript-typescript", "python"]
     steps:
       - uses: actions/checkout@v4
-      - uses: github/codeql-action/init@v3
+      - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@v4
         with:
           # This repository does not have GitHub code scanning enabled, so the
           # SARIF upload fails even when the analysis itself succeeds.
