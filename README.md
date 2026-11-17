@@ -13,7 +13,7 @@ Nothing in this repository provisions a paid service. Vercel and Render configs 
 | `packages/brand` | Kente Modern colour and type tokens |
 | `infra` | Local Postgres, plus Render and Vercel blueprints |
 | `.github/workflows` | Lint, typecheck, tests, dependency and secret scans |
-| `docs` | Architecture note, threat model, local runbook |
+| `docs` | Architecture note, threat model, local runbook, [deployment guide](docs/DEPLOYMENT.md) |
 
 ## Prerequisites
 
@@ -76,10 +76,12 @@ cd services/api && .venv/bin/ruff check . && .venv/bin/pytest
 
 ## Deployment (not done here)
 
-- **Web:** Vercel project root `apps/web`, with "include source files outside of the root directory" enabled so `packages/brand` resolves. Do not create the project until it is approved. Hobby is non-commercial; plan on Pro before a commercial launch. The strict content security policy is set per request in `apps/web/middleware.ts` (nonce, no `unsafe-inline` scripts, `frame-ancestors 'none'`). Other security headers are also declared in `next.config.ts` and `infra/vercel.json`.
-- **API:** `infra/render.yaml` targets the free web and database plans, which are for development only. Production needs the paid starter tiers described in the architecture note, after approval.
+The phase-by-phase procedure is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): firm website, client portal, accounting connectors, year-end tools, and AI features. It includes the Vercel and Render steps, the other services each phase needs, environment variables, go-live checks, smoke tests, rollback, and a cost table. Do not create a host or buy a plan until Stephen approves it. The guide does not provision anything.
 
-Required variables are listed in `.env.example`. Do not commit `.env`.
+- **Web:** Vercel project root `apps/web`, with "include source files outside of the root directory" enabled so `packages/brand` resolves. Do not create the project until it is approved. Hobby is non-commercial; plan on Pro before a commercial launch. The strict content security policy is set per request in `apps/web/middleware.ts` (nonce, no `unsafe-inline` scripts, `frame-ancestors 'none'`). Other security headers are also declared in `next.config.ts` and `infra/vercel.json`.
+- **API:** `infra/render.yaml` targets the free web and database plans, which are for development only. Production needs the paid starter tiers described in the deployment guide, after approval.
+
+Required variables are listed in `.env.example`. Names for later phases are commented there and are not read by the application yet. Do not commit `.env`.
 
 ## Brand
 

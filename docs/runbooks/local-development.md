@@ -60,3 +60,5 @@ Edit `apps/web/config/firm.ts` only. Do not paste the name, email, phone, street
 - No client login. `/login` explains that the portal is later.
 - QuickBooks, Xero, and CSV connectors raise `NotImplementedError`.
 - Staff MFA, row-level tenancy, document storage, and the tax-rule editor are not in this phase.
+
+Hosting steps, when a deployment is approved, are in [docs/DEPLOYMENT.md](../DEPLOYMENT.md). This runbook does not start those hosts.
