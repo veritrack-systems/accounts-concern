@@ -46,3 +46,5 @@ Out of scope for now: client ledgers, OAuth tokens, uploaded files, staff passwo
 ## Data protection
 
 The privacy page is a draft notice for website enquiries under the Data Protection Act, 2012 (Act 843). It names the controller from `firm.ts`, states the purpose, the 24-month enquiry retention, and how to make a request. Registration with the Data Protection Commission is an action for the firm, not something this repository performs.
+
+Go-live checks for this phase, and the intended controls for the portal and later phases, are in [docs/DEPLOYMENT.md](DEPLOYMENT.md). Those later controls are not implemented in this tree.
