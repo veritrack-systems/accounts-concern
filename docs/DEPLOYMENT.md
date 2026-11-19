@@ -106,11 +106,13 @@ The contact form and the consultation form both need the API. A site-only deploy
 3. The file creates:
    - Web service `accounts-concern-api`, Python, **free** plan, root directory `services/api`.
    - Postgres `accounts-concern-db`, **free** plan, Postgres 16, database name `accounts`.
-4. The blueprint sets `PYTHON_VERSION` `3.12.3`, `DJANGO_SETTINGS_MODULE` `config.settings.prod`, `WEB_CONCURRENCY` `2`, `ADMIN_URL` `manage-internal/`, a generated `DJANGO_SECRET_KEY`, and `DATABASE_URL` from the database. `config.settings.prod` refuses to boot if `DJANGO_SECRET_KEY` is shorter than 32 characters, `ALLOWED_HOSTS` is empty, `DATABASE_URL` is empty, or `TURNSTILE_SECRET_KEY` is empty or is Cloudflare's published test secret. Fill the `sync: false` variables before expecting a healthy service:
+4. The blueprint sets `PYTHON_VERSION` `3.12.3`, `DJANGO_SETTINGS_MODULE` `config.settings.prod`, `WEB_CONCURRENCY` `2`, `ADMIN_URL` `manage-internal/`, `EMAIL_PORT` `587`, `EMAIL_USE_TLS` `true`, `EMAIL_TIMEOUT` `10`, a generated `DJANGO_SECRET_KEY`, and `DATABASE_URL` from the database. `config.settings.prod` refuses to boot if `DJANGO_SECRET_KEY` is shorter than 32 characters, `ALLOWED_HOSTS` is empty, `DATABASE_URL` is empty, `TURNSTILE_SECRET_KEY` is empty or is Cloudflare's published test secret, or the SMTP settings below are missing or still pointed at localhost. Fill the `sync: false` variables before expecting a healthy service:
    - `ALLOWED_HOSTS` — the hostname Render assigns, usually `accounts-concern-api.onrender.com`, with no scheme and no port. Add a custom API hostname only if you create one.
    - `TURNSTILE_SECRET_KEY` — the real secret from the Turnstile step below.
    - `BFF_SHARED_SECRET` — the same value as on Vercel.
-   - `DEFAULT_FROM_EMAIL` — a sender address on a domain the email provider has verified.
+   - `DEFAULT_FROM_EMAIL` — a sender address on a domain the email provider has verified. `website@localhost` aborts boot.
+   - `EMAIL_HOST` — the provider's SMTP hostname, with no scheme and no port.
+   - `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` — the SMTP username and password or API key. The password is a secret; the blueprint does not contain one.
 5. Build command, already in the blueprint: `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate`. Start command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`. Health check: `/health/`.
 6. The first successful deploy applies `contact.0001_initial` (enquiry and rate-limit tables). The reserved apps have no migrations yet. Confirm in the shell with `python manage.py showmigrations`.
 7. Open `https://<render-host>/health/`. Expect `{"status":"ok","database":"ok"}`. `/` returns the service name and the health path. There is no browser UI on this host.
@@ -157,7 +159,7 @@ Restore test, before calling production ready, and again each quarter:
 3. Put the site key on Vercel and the secret key on Render. Redeploy **both**. Turning the keys in the dashboard is not enough for the site key, because Next.js inlines `NEXT_PUBLIC_*` during `npm run build`.
 4. Submit the contact form once and confirm the challenge succeeds. Submit again with the test secret still on the server only if you are on a non-production settings module. The blueprint uses `config.settings.prod`, which will not start with the test secret.
 
-**Email.** Django's production settings select `django.core.mail.backends.smtp.EmailBackend` unless `EMAIL_BACKEND` is set. They do **not** read `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, or `EMAIL_USE_TLS`. Those are standard Django settings and they are not assigned in `config/settings`. Until a later change wires them, production tries to send through localhost and the enquiry is stored, then the API returns 502. Do not announce the site until a smoke-test email arrives.
+**Email.** Django's production settings select `django.core.mail.backends.smtp.EmailBackend` unless `EMAIL_BACKEND` is set to another backend. They read `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_TIMEOUT`, and `DEFAULT_FROM_EMAIL`. Production refuses to boot when the host is missing or is localhost, the port is missing, the username or password is missing, TLS and SSL are both set or both unset, the timeout is missing, or the from-address is still `website@localhost`. That check is what stops an enquiry from being stored and then returned as 502 because nothing is listening on localhost. A 502 after a healthy boot means the provider rejected the send. The enquiry row is still kept. Do not announce the site until a smoke-test email arrives.
 
 Either provider is enough at this volume. Pick one:
 
@@ -169,7 +171,7 @@ Either provider is enough at this volume. Pick one:
 1. Create the account after approval. Verify the sending domain. Copy the SPF and DKIM records the provider shows into Cloudflare. Do not invent the record values.
 2. Add a DMARC TXT record at `_dmarc`. Start with `p=none` and a mailbox you read. Move to `p=quarantine` after legitimate mail is delivered for a couple of weeks.
 3. Set `DEFAULT_FROM_EMAIL` to an address on that verified domain. The recipient is the email in `firm.ts`, which can be a different mailbox.
-4. Wire the SMTP settings in code (a separate change, not this document) and set the variables. Resend's SMTP host is shown in their dashboard (`smtp.resend.com` is the usual host; use the port and username they document). Prefer port 587 with TLS.
+4. Set the SMTP variables on Render. Resend's SMTP host is shown in their dashboard (`smtp.resend.com` is the usual host; use the port and username they document). Prefer port 587 with `EMAIL_USE_TLS=true` and `EMAIL_USE_SSL=false`. Port 465 is the SSL alternative: set `EMAIL_USE_SSL=true`, `EMAIL_USE_TLS=false`, and change `EMAIL_PORT`. Do not set both flags. Leave `EMAIL_TIMEOUT` at `10` unless the provider is slower. The blueprint already sets the port, TLS, and timeout.
 
 **Sentry.** Not in this phase's code. The app never reads `SENTRY_DSN`. Creating a Sentry project now would be an empty account. Wait until the SDK is merged, then approve the free developer project. Confirm the current free quota on sentry.io before relying on it.
 
@@ -198,22 +200,19 @@ Names match `.env.example`. "Read today" means the current process will use the 
 | `ALLOWED_HOSTS` | Render hostname, comma-separated if you add another | Yes. Empty aborts boot. |
 | `TURNSTILE_SECRET_KEY` | Real secret | Yes. The test secret aborts boot. |
 | `BFF_SHARED_SECRET` | Same value as Vercel | Yes |
-| `DEFAULT_FROM_EMAIL` | Verified sender | Yes |
+| `DEFAULT_FROM_EMAIL` | Verified sender. `website@localhost` aborts boot. | Yes |
 | `ADMIN_URL` | `manage-internal/` (blueprint). Never `admin` or `admin/`. | Yes. `admin` aborts boot. |
 | `ADMIN_ALLOWED_IPS` | Optional comma-separated IPs that may open the admin | Yes. Empty means any host that can reach Render. |
 | `CSRF_TRUSTED_ORIGINS` | `https://<render-host>` so the admin login form can post | Yes |
 | `CORS_ALLOWED_ORIGINS` | Leave empty. The browser does not call Django. | Yes |
-| `EMAIL_BACKEND` | Leave unset to select SMTP, or set a Django backend path | Yes, in `config.settings.prod` only |
-
-**Not read today.** Listed in `.env.example` so the names stay stable. Setting them does nothing until settings assign them. Required before real email works:
-
-| Variable | Intended value |
-|---|---|
-| `EMAIL_HOST` | The provider's SMTP host |
-| `EMAIL_PORT` | `587` |
-| `EMAIL_HOST_USER` | The provider's SMTP username |
-| `EMAIL_HOST_PASSWORD` | The provider's SMTP password or API key |
-| `EMAIL_USE_TLS` | `true` |
+| `EMAIL_BACKEND` | Leave unset to select SMTP. Another Django backend path skips the SMTP host check. | Yes, in `config.settings.prod` only |
+| `EMAIL_HOST` | The provider's SMTP hostname, no scheme or port | Yes. Empty or localhost aborts boot. |
+| `EMAIL_PORT` | `587` (blueprint). Use `465` only with SSL. | Yes. Missing or not an integer aborts boot. |
+| `EMAIL_HOST_USER` | The provider's SMTP username | Yes. Empty aborts boot. |
+| `EMAIL_HOST_PASSWORD` | The provider's SMTP password or API key | Yes. Empty aborts boot. Not in git. |
+| `EMAIL_USE_TLS` | `true` (blueprint) for port 587 | Yes. Must not be combined with SSL. |
+| `EMAIL_USE_SSL` | `false` unless you use port 465 | Yes. Exactly one of TLS or SSL is required. |
+| `EMAIL_TIMEOUT` | `10` (blueprint). Socket timeout in seconds, from 1 to 60. | Yes. Missing aborts boot. |
 
 Do not put `DJANGO_SECRET_KEY`, `DATABASE_URL`, or `TURNSTILE_SECRET_KEY` on Vercel.
 
@@ -248,7 +247,7 @@ Run these against the **https** production host, not against `next dev`.
 
 Automated coverage for these pages is the Playwright run in CI (`npm run test:e2e` after `npm run build`). Repeat the following by hand on the deployed URL. Phone width 360 and a desktop width both matter for the pages.
 
-The two email items stay failed until a settings change reads `EMAIL_HOST` and the related SMTP variables. Until then a real submission is stored and the API returns 502. That 502 is the expected signal that mail is not wired yet, and it is not a pass.
+Production will not boot until `EMAIL_HOST` and the related SMTP variables are set. A contact or booking submission that is stored and then returns 502 means the SMTP server rejected or timed out the send. That is a fail, not the expected result.
 
 - [ ] `/` returns 200 and shows the name from `firm.ts`, not a second hard-coded name.
 - [ ] `/about`, `/services`, `/industries`, `/insights`, `/tax-calendar`, `/contact`, `/book`, `/privacy`, `/terms`, `/cookies`, and `/login` return 200.

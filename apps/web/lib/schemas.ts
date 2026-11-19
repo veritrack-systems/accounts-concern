@@ -24,9 +24,7 @@ const requiredPhone = z
   .max(30, "Phone is too long.")
   .regex(phonePattern, "Enter a valid phone number.");
 
-const consent = z.literal(true, {
-  errorMap: () => ({ message: "Consent is required." }),
-});
+const consent = z.literal(true, { error: "Consent is required." });
 
 const honeypot = z.string().max(200).optional().or(z.literal(""));
 
@@ -68,8 +66,8 @@ export function bookingSchema(today: string) {
       .regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date.")
       .refine((value) => value >= today, "Choose today or a later date.")
       .refine((value) => value <= addDays(today, 365), "Choose a date within the next year."),
-    mode: z.enum(bookingModes, { message: "Choose how you would like to meet." }),
-    topic: z.enum(bookingTopics, { message: "Choose a topic." }),
+    mode: z.enum(bookingModes, { error: "Choose how you would like to meet." }),
+    topic: z.enum(bookingTopics, { error: "Choose a topic." }),
     notes: z.string().trim().max(2000, "Notes are too long."),
     consent,
     companyWebsite: honeypot,

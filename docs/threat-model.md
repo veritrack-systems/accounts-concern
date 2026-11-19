@@ -33,7 +33,7 @@ Out of scope for now: client ledgers, OAuth tokens, uploaded files, staff passwo
 | Secrets in git | `.env` is ignored. `.env.example` has empty secrets and published Turnstile test keys. Gitleaks, npm audit, and pip-audit run in CI |
 | Firm identity copied into a template | `scripts/check-firm-literals.mjs` fails CI |
 | Sensitive data in the browser | The public form does not ask for TIN, Ghana Card, or a password. The login page does not post credentials |
-| Email failure | The enquiry row is kept and the API returns 502 if notification sending throws. Development prints the message to the console |
+| Email failure | Production refuses to boot without a real SMTP host, credentials, TLS or SSL, a timeout, and a verified from-address, so an unwired server cannot accept the form and then fail. If sending still throws, the enquiry row is kept and the API returns 502. Development prints the message to the console |
 
 ## Residual risk
 
