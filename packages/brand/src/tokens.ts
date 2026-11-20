@@ -13,10 +13,8 @@ export const colors = {
   midnight: "#450D1D",
   gold: "#B99355",
   terracotta: "#6A021D",
-  kenteGreen: "#586457",
   sand: "#F8F5F0",
   clay: "#6A021D",
-  forest: "#485647",
 } as const;
 export const fonts = { sans: "Plus Jakarta Sans", serif: "Source Serif 4" } as const;
 export const brand = {

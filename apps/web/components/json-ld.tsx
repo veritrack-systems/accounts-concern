@@ -1,5 +1,5 @@
 import { firm, contactLines } from "@/config/firm";
-import { siteUrl } from "@/lib/site";
+import { postOfficeBoxNumber, siteUrl } from "@/lib/site";
 
 export function FirmJsonLd({ nonce }: { nonce: string }) {
   const origin = siteUrl();
@@ -20,7 +20,7 @@ export function FirmJsonLd({ nonce }: { nonce: string }) {
       streetAddress: firm.address.street,
       addressLocality: firm.address.locality,
       addressRegion: firm.address.region,
-      postOfficeBoxNumber: firm.address.postalAddress,
+      postOfficeBoxNumber: postOfficeBoxNumber(firm.address.postalAddress),
       addressCountry: firm.address.countryCode,
     },
     areaServed: { "@type": "Country", name: firm.address.country },

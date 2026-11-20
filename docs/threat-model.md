@@ -7,7 +7,7 @@ Scope: the public website and the enquiry API. The client portal, document store
 - Enquiry contents (name, email, phone, message, requested meeting)
 - The practice inbox that receives them
 - Availability of the site and the API
-- The placeholder firm identity, which should not drift across the codebase
+- The firm identity in `firm.ts`, which must not be copied elsewhere in the codebase
 
 Out of scope for now: client ledgers, OAuth tokens, uploaded files, staff passwords in production use.
 

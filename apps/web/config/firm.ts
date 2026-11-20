@@ -3,7 +3,7 @@ export const firm = {
   name: "Accounts Concern",
   tagline: "Accounting · Audit · Tax · Advisory",
   promise: "Clarity in your numbers. Confidence in your next move.",
-  email: "kingsley.owusu@accon.com",
+  email: "kingsley.owusu@acconcern.com",
   phone: "+233 (0)244 857 227",
   phoneE164: "+233244857227",
   secondaryPhone: "+233 (0)598 188 799",

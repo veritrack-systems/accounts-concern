@@ -8,7 +8,7 @@ export function TeamProfiles() {
     <div className="team-grid">{partners.map(partner => <article key={partner.fullName} className="team-card">
       <div className="team-card-top">
         {partner.photo && firm.approval.headshotIdentityConfirmed ? <Image src={partner.photo} width={198} height={248} sizes="106px" alt={partner.fullName} className="team-portrait" /> :
-          <div className="team-portrait team-initials" aria-label={`${partner.fullName}, photo not supplied`}>{partner.initials}</div>}
+          <div className="team-portrait team-initials" role="img" aria-label={`${partner.fullName}, photo not supplied`}>{partner.initials}</div>}
         <div><p className="eyebrow mb-2">{partner.title}</p><h3>{partner.fullName}</h3><p className="mt-3 text-[10px]!">{partner.specialisms}</p></div>
       </div>
       <p className="mt-6">{partner.biography}</p>

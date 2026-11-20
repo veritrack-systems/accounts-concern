@@ -2,7 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { colors, fonts } from "@accounts/brand";
+import { firm } from "../config/firm";
+import { postOfficeBoxNumber } from "../lib/site";
 const brandRoot = path.resolve(__dirname, "../../../packages/brand");
+const webRoot = path.resolve(__dirname, "..");
 function luminance(hex: string) {
   const rgb = hex.slice(1).match(/../g)!.map(value => parseInt(value, 16) / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
   return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
@@ -25,6 +28,30 @@ describe("brand system", () => {
       [colors.burgundy, colors.ivory], [colors.white, colors.burgundy],
       [colors.ivory, colors.burgundyDeep],
     ]) expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5);
+  });
+  it("keeps the corrected controls above their contrast floors", () => {
+    // Skip link and the not-found action: white on burgundy, against the ivory page.
+    expect(contrast(colors.white, colors.burgundy)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.burgundy, colors.ivory)).toBeGreaterThanOrEqual(3);
+    // Login contact button: ivory fill on the deep burgundy panel, burgundy label on ivory.
+    expect(contrast(colors.ivory, colors.burgundyDeep)).toBeGreaterThanOrEqual(3);
+    expect(contrast(colors.burgundy, colors.ivory)).toBeGreaterThanOrEqual(4.5);
+  });
+  it("does not paint the skip link or not-found action in brass", () => {
+    const layout = fs.readFileSync(path.join(webRoot, "app/layout.tsx"), "utf8");
+    expect(layout).not.toContain("bg-gold");
+    expect(layout).toContain("focus:bg-burgundy");
+    expect(layout).toContain("focus:text-white");
+    const missing = fs.readFileSync(path.join(webRoot, "app/not-found.tsx"), "utf8");
+    expect(missing).not.toContain("bg-gold");
+    expect(missing).toContain("<Button");
+    const login = fs.readFileSync(path.join(webRoot, "app/(site)/login/page.tsx"), "utf8");
+    expect(login).toContain('variant="secondary"');
+  });
+  it("derives the post office box number from the firm address", () => {
+    const box = postOfficeBoxNumber(firm.address.postalAddress);
+    expect(box).not.toContain(",");
+    expect(firm.address.postalAddress).toContain(`Box ${box}`);
   });
   it("keeps web and export marks identical", () => {
     for (const name of ["mark.svg", "mark-white.svg", "mark-burgundy.svg"]) {
