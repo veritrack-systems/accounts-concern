@@ -10,7 +10,7 @@ Nothing in this repository provisions a paid service. Vercel and Render configs 
 |---|---|
 | `apps/web` | Next.js 15, TypeScript, Tailwind, public site |
 | `services/api` | Django 5 and Django REST framework |
-| `packages/brand` | Kente Modern colour and type tokens |
+| `packages/brand` | Burgundy identity, shared colour and type tokens, SVG marks, licensed fonts |
 | `infra` | Local Postgres, plus Render and Vercel blueprints |
 | `.github/workflows` | Lint, typecheck, tests, dependency and secret scans |
 | `docs` | Architecture note, threat model, local runbook, [deployment guide](docs/DEPLOYMENT.md) |
@@ -85,4 +85,6 @@ Required variables are listed in `.env.example`. Names for later phases are comm
 
 ## Brand
 
-Kente Modern: midnight `#14213D`, kente gold `#E0A526`, terracotta `#C4532D`, kente green `#2E7D4F`, sand `#FAF6EE`. Type is Plus Jakarta Sans and Source Serif 4. Gold is used for fills and for type on midnight. Body text on sand uses midnight, clay, or forest so contrast stays at WCAG AA. The mark is `packages/brand/assets/mark.svg`. The wordmark is rendered from `firm.ts`, not drawn into the SVG.
+Burgundy `#6A021D`, sampled from the supplied logo, with deep burgundy `#450D1D`, ivory `#F8F5F0`, parchment `#EEE8DF` and brass `#B99355`. Type is locally hosted Plus Jakarta Sans and Source Serif 4. The faithful AC mark is `packages/brand/assets/mark.svg`; transparent white and burgundy variants are included. Firm identity and contacts stay in `firm.ts`.
+
+The complete usage guide is [docs/BRAND.md](docs/BRAND.md). Run `npm run brand:export` for a standalone brand presentation, wordmarks, business cards, letterhead, email signatures and a social template in `dist/brand`. After a build, with the site running, `PLAYWRIGHT_CHANNEL=chrome npm run brand:capture` generates PDFs and screenshots using an installed Google Chrome. The browser channel variable is optional if Playwright Chromium is installed.

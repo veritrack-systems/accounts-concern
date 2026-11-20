@@ -28,7 +28,7 @@ const SKIP_DIRS = new Set([
 
 const SKIP_FILES = new Set(["package-lock.json", ".env", ".env.local"]);
 
-const KEYS = ["name", "tagline", "email", "phone", "phoneE164", "url", "street", "postalCode"];
+const KEYS = ["name", "tagline", "email", "phone", "phoneE164", "url", "street", "postalAddress"];
 
 /**
  * @param {string} source
@@ -42,6 +42,13 @@ export function literalsFromFirmSource(source) {
       throw new Error(`firm.ts is missing a usable ${key} literal`);
     }
     literals[key] = match[1];
+  }
+  // Include every partner and alternative contact, while allowing references
+  // back to the firm object rather than repeated contact strings.
+  const contactFields = /\b(fullName|email|phone|phoneE164|secondaryPhone|secondaryPhoneE164):\s*"([^"]+)"/g;
+  let index = 0;
+  for (const match of source.matchAll(contactFields)) {
+    literals[`${match[1]}.${index++}`] = match[2];
   }
   return literals;
 }
@@ -93,7 +100,7 @@ export function scanTree(root, literals, allowRelative = FIRM_RELATIVE) {
 
 export function assertLiteralsAppearOnce(source, literals) {
   const lower = source.toLowerCase();
-  for (const value of Object.values(literals)) {
+  for (const value of new Set(Object.values(literals))) {
     const count = lower.split(value.toLowerCase()).length - 1;
     if (count !== 1) {
       throw new Error(`Each firm literal must appear once in firm.ts (found ${count}).`);

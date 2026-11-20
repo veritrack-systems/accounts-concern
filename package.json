@@ -13,7 +13,9 @@
     "typecheck": "npm run typecheck --workspace @accounts/web",
     "test": "npm run test --workspace @accounts/web",
     "test:e2e": "npm run test:e2e --workspace @accounts/web",
-    "check:firm": "node scripts/check-firm-literals.mjs"
+    "check:firm": "node scripts/check-firm-literals.mjs",
+    "brand:export": "node scripts/export-brand.mjs",
+    "brand:capture": "node scripts/capture-brand.mjs"
   },
   "engines": {
     "node": ">=20"

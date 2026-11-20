@@ -141,12 +141,15 @@ def test_old_rate_hits_do_not_count(client):
 
 
 @pytest.mark.django_db
-def test_booking_request(client):
-    response = client.post("/api/bookings/", booking_payload(), content_type="application/json")
+@pytest.mark.parametrize("topic", ["tax", "bookkeeping", "internal-audit"])
+def test_booking_request(client, topic):
+    response = client.post(
+        "/api/bookings/", booking_payload(topic=topic), content_type="application/json"
+    )
     assert response.status_code == 201
     enquiry = Enquiry.objects.get(kind=Enquiry.Kind.BOOKING)
     assert enquiry.mode == "video"
-    assert enquiry.topic == "tax"
+    assert enquiry.topic == topic
     assert mail.outbox[0].subject == "Consultation request"
     assert mail.outbox[0].to == [firm_email()]
 

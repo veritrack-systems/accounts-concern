@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { KenteBand } from "@/components/kente-band";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 
@@ -7,7 +6,6 @@ export default function NotFound() {
   return (
     <>
       <SiteHeader />
-      <KenteBand />
       <main id="main" tabIndex={-1} className="outline-none">
         <div className="mx-auto w-full max-w-6xl px-5 py-20">
           <p className="text-sm font-semibold tracking-[0.16em] text-clay uppercase">404</p>

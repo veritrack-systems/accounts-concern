@@ -46,10 +46,12 @@ export const contactSchema = z.object({
 
 export const bookingTopics = [
   "accounting",
+  "bookkeeping",
   "final-accounts",
   "tax",
   "payroll",
   "audit",
+  "internal-audit",
   "advisory",
   "other",
 ] as const;
