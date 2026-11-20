@@ -1,172 +1,68 @@
 import Link from "next/link";
+import { ArrowRight, ArrowUpRight, ShieldCheck, Scale, LockKeyhole, MapPin, Sparkle } from "lucide-react";
 import { firm } from "@/config/firm";
 import { Button } from "@/components/ui/button";
 import { Mark } from "@/components/mark";
+import { ServiceCards } from "@/components/service-cards";
+import { ConsultationCta } from "@/components/consultation-cta";
 import { formatInsightDate, getInsights } from "@/lib/insights";
-import { industries } from "@/lib/industries";
-import { services } from "@/lib/services";
 
-const steps = [
-  {
-    number: "01",
-    title: "A scoped conversation",
-    text: "We agree what the file covers, who does what, and when you will hear from us. No open-ended retainer unless you ask for one.",
-  },
-  {
-    number: "02",
-    title: "A monthly rhythm",
-    text: "Books, payroll and the GRA return stay on a calendar. You see the figures before the deadline, not after it.",
-  },
-  {
-    number: "03",
-    title: "A year that closes",
-    text: "The accounts, the tax computation and the auditor's requests come from the same ledger.",
-  },
+const clients = ["Individuals", "SMEs & start-ups", "Corporates", "NGOs & donor-funded projects"];
+const principles = [
+  { icon: ShieldCheck, title: "Clarity you can rely on.", text: "Accurate records, meaningful financial reports and practical advice that help you make better decisions." },
+  { icon: Scale, title: "Integrity at every step.", text: "Independent judgement, objectivity and work guided by applicable professional standards." },
+  { icon: LockKeyhole, title: "A relationship built on trust.", text: "Confidentiality, accountability and support that starts with understanding your business." },
 ];
 
 export default function HomePage() {
-  const featured = getInsights()[0];
-
-  return (
-    <>
-      <section className="bg-midnight text-sand">
-        <div className="mx-auto grid w-full max-w-6xl gap-12 px-5 py-16 md:grid-cols-12 md:py-24">
-          <div className="md:col-span-7">
-            {firm.tagline ? (
-              <p className="font-serif text-sm tracking-[0.18em] text-gold uppercase">{firm.tagline}</p>
-            ) : null}
-            <h1 className="mt-4 max-w-xl font-serif text-4xl leading-[1.12] text-sand md:text-6xl">
-              Accounts, tax and payroll, kept in order.
-            </h1>
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-sand">
-              A Ghanaian practice for businesses that want the monthly books, the GRA filings and the year-end to come from one file.
-            </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Button href="/book">Book a consultation</Button>
-              <Button href="/services" variant="outlineLight">
-                View services
-              </Button>
-            </div>
-          </div>
-          <aside className="rounded-3xl border border-white/20 p-6 md:col-span-5">
-            <Mark className="size-16" title="Kente weave mark" />
-            <ul className="mt-6 space-y-4">
-              {[
-                ["Books", "Kept current through the year, in cedis."],
-                ["Filings", "VAT, PAYE, SSNIT and the annual return, on the GRA calendar."],
-                ["A manager", "One person responsible for the file, and a written note with the figures."],
-              ].map(([title, text]) => (
-                <li key={title}>
-                  <p className="font-semibold text-gold">{title}</p>
-                  <p className="mt-1 text-sm leading-relaxed text-sand">{text}</p>
-                </li>
-              ))}
-            </ul>
-          </aside>
+  const insights = getInsights().slice(0, 3);
+  return <>
+    <section className="home-hero">
+      <div className="site-container hero-layout">
+        <div>
+          <p className="eyebrow flex items-center gap-3"><span className="h-px w-6 bg-brass" /> Financial expertise. Personal attention.</p>
+          <h1 className="hero-title">Good numbers.<br /><em>Sound decisions.</em></h1>
+          <p className="hero-description">Accounting, audit, tax and advisory that bring clarity to your finances—and confidence to your next move. Thoughtful, practical support for every stage of your journey.</p>
+          <div className="hero-actions"><Button href="/book">Book a consultation <ArrowUpRight className="size-4" aria-hidden="true" /></Button>
+            <Link href="/services" className="editorial-link">Explore our services <ArrowRight aria-hidden="true" /></Link></div>
+          <p className="hero-note"><MapPin className="size-3.5 text-burgundy" aria-hidden="true" /> Based in {firm.address.locality}, {firm.address.country}. Working with you.</p>
         </div>
-      </section>
-
-      <section className="mx-auto w-full max-w-6xl px-5 py-16" aria-labelledby="services-heading">
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-          <div>
-            <p className="text-sm font-semibold tracking-[0.16em] text-clay uppercase">Services</p>
-            <h2 id="services-heading" className="mt-2 font-serif text-3xl text-midnight md:text-4xl">
-              The work on a typical file
-            </h2>
-          </div>
-          <Link href="/services" className="text-sm font-semibold text-clay underline underline-offset-4">
-            All services
-          </Link>
+        <div className="brand-panel" aria-label="Our commitment to professional integrity">
+          <div className="brand-panel-top"><span>Built on trust</span><Sparkle className="size-5 text-[#ddc49a]" strokeWidth={1} aria-hidden="true" /></div>
+          <Mark tone="white" className="brand-panel-mark" />
+          <p className="brand-panel-caption">A clear view.<br />A confident way forward.</p>
+          <div className="brand-panel-bottom"><span>Integrity</span><span>Independence</span><span>Excellence</span></div>
         </div>
-        <ol className="mt-8 divide-y divide-midnight/10 border-y border-midnight/10">
-          {services.map((service, index) => (
-            <li key={service.slug}>
-              <Link href={`/services/${service.slug}`} className="grid gap-2 py-6 md:grid-cols-12 md:items-baseline">
-                <span className="font-serif text-lg text-clay md:col-span-1">{String(index + 1).padStart(2, "0")}</span>
-                <span className="font-serif text-2xl text-midnight md:col-span-4">{service.title}</span>
-                <span className="text-base leading-relaxed text-muted md:col-span-7">{service.short}</span>
-              </Link>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="border-y border-midnight/10 bg-white" aria-labelledby="method-heading">
-        <div className="mx-auto w-full max-w-6xl px-5 py-16">
-          <h2 id="method-heading" className="font-serif text-3xl text-midnight md:text-4xl">
-            How an engagement runs
-          </h2>
-          <ol className="mt-8 grid gap-8 md:grid-cols-3">
-            {steps.map((step) => (
-              <li key={step.number}>
-                <p className="font-serif text-3xl text-forest">{step.number}</p>
-                <h3 className="mt-3 font-serif text-2xl text-midnight">{step.title}</h3>
-                <p className="mt-2 text-base leading-relaxed text-muted">{step.text}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      <section className="mx-auto w-full max-w-6xl px-5 py-16" aria-labelledby="industries-heading">
-        <h2 id="industries-heading" className="font-serif text-3xl text-midnight md:text-4xl">
-          Industries we already know how to file for
-        </h2>
-        <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {industries.map((industry) => (
-            <li key={industry.slug} className="rounded-2xl border border-midnight/10 bg-white p-5">
-              <h3 className="font-serif text-xl text-midnight">{industry.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{industry.summary}</p>
-            </li>
-          ))}
-        </ul>
-        <Link href="/industries" className="mt-6 inline-block text-sm font-semibold text-clay underline underline-offset-4">
-          Read the industry notes
-        </Link>
-      </section>
-
-      {featured ? (
-        <section className="border-t border-midnight/10 bg-white" aria-labelledby="insight-heading">
-          <div className="mx-auto grid w-full max-w-6xl gap-6 px-5 py-16 md:grid-cols-12 md:items-center">
-            <div className="md:col-span-4">
-              <p className="text-sm font-semibold tracking-[0.16em] text-clay uppercase">Insights</p>
-              <h2 id="insight-heading" className="mt-2 font-serif text-3xl text-midnight">
-                From the notebook
-              </h2>
-            </div>
-            <article className="md:col-span-8">
-              <p className="text-sm text-muted">
-                {formatInsightDate(featured.date)} · {featured.minutes} min read
-              </p>
-              <h3 className="mt-2 font-serif text-2xl text-midnight">
-                <Link href={`/insights/${featured.slug}`} className="hover:text-clay">
-                  {featured.title}
-                </Link>
-              </h3>
-              <p className="mt-3 text-base leading-relaxed text-muted">{featured.description}</p>
-            </article>
-          </div>
-        </section>
-      ) : null}
-
-      <section className="bg-midnight text-sand" aria-labelledby="cta-heading">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 py-16 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h2 id="cta-heading" className="font-serif text-3xl md:text-4xl">
-              Tell us what the file needs.
-            </h2>
-            <p className="mt-3 max-w-xl text-base leading-relaxed text-sand">
-              A consultation request is a note, not a confirmed meeting. We reply to arrange a time.
-            </p>
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Button href="/book">Book a consultation</Button>
-            <Button href="/contact" variant="outlineLight">
-              Write to us
-            </Button>
-          </div>
-        </div>
-      </section>
-    </>
-  );
+      </div>
+    </section>
+    <section className="client-strip" aria-label="Who we work with"><div className="site-container client-strip-inner">
+      <p className="eyebrow">For every ambition.<br className="hidden md:block" /> At every stage.</p>
+      <ul>{clients.map(client => <li key={client}>{client}</li>)}</ul>
+    </div></section>
+    <section className="site-container section-space" aria-labelledby="services-heading">
+      <div className="section-intro"><div><p className="eyebrow">Our expertise</p><h2 id="services-heading" className="section-heading">The right support.<br /><em>A stronger foundation.</em></h2></div>
+        <Link href="/services" className="editorial-link">View all services <ArrowRight aria-hidden="true" /></Link></div>
+      <ServiceCards />
+    </section>
+    <section className="principles-section" aria-labelledby="principles-heading"><div className="site-container section-space principles-layout">
+      <div><p className="eyebrow">The way we work</p><h2 id="principles-heading" className="section-heading mt-4">Your business matters.<br /><em>So does our commitment.</em></h2>
+        <p className="principles-copy">Behind every financial statement is a business, a purpose and people who depend on it. We combine technical expertise with a practical understanding of your goals.</p>
+        <Link href="/about" className="editorial-link mt-5">Get to know us <ArrowRight aria-hidden="true" /></Link></div>
+      <div className="principle-list">{principles.map(({ icon: Icon, title, text }) => <div key={title} className="principle-item"><Icon aria-hidden="true" /><div><h3>{title}</h3><p>{text}</p></div></div>)}</div>
+    </div></section>
+    <section className="site-container section-space" aria-labelledby="insights-heading">
+      <div className="section-intro"><div><p className="eyebrow">Ideas & guidance</p><h2 id="insights-heading" className="section-heading">A little insight.<br /><em>A better perspective.</em></h2></div>
+        <Link href="/insights" className="editorial-link">Visit our insights <ArrowRight aria-hidden="true" /></Link></div>
+      <div className="insight-grid">{insights.map(insight => <article key={insight.slug} className="insight-card">
+        <span className="eyebrow text-muted">{formatInsightDate(insight.date)} · {insight.minutes} min read</span>
+        <h3><Link href={`/insights/${insight.slug}`}>{insight.title}</Link></h3><p>{insight.description}</p>
+        <Link href={`/insights/${insight.slug}`} className="editorial-link mt-3">Read the insight <ArrowRight aria-hidden="true" /></Link>
+      </article>)}</div>
+    </section>
+    <section className="border-t border-line" aria-labelledby="property-heading"><div className="site-container flex flex-col justify-between gap-5 py-9 md:flex-row md:items-center">
+      <div><p className="eyebrow">Beyond the balance sheet</p><h2 id="property-heading" className="mt-2 font-serif text-2xl text-burgundy-deep">Explore property opportunities.</h2><p className="mt-2 text-xs leading-relaxed text-muted">Residential, commercial and investment property enquiries.</p></div>
+      <Link href="/properties" className="editorial-link">Explore our property gallery <ArrowUpRight aria-hidden="true" /></Link>
+    </div></section>
+    <ConsultationCta />
+  </>;
 }

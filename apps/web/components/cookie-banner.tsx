@@ -28,7 +28,7 @@ export function CookieBanner() {
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-midnight/15 bg-white px-5 py-4 shadow-[0_-8px_24px_rgba(20,33,61,0.08)]">
+    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white px-5 py-4 shadow-lg">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <p className="max-w-3xl text-sm leading-relaxed text-midnight">
           This site does not use analytics or advertising cookies. We store your acknowledgement of this notice in
@@ -39,7 +39,7 @@ export function CookieBanner() {
         </p>
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-midnight px-5 text-sm font-semibold text-sand"
+          className="inline-flex min-h-11 items-center justify-center rounded-sm bg-burgundy px-5 text-xs font-semibold text-white"
           onClick={acknowledge}
         >
           Acknowledge

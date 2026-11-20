@@ -8,10 +8,12 @@ from contact.services import accra_today
 PHONE = re.compile(r"^[0-9+().\-\s]{7,30}$")
 TOPICS = [
     ("accounting", "Accounting"),
+    ("bookkeeping", "Bookkeeping"),
     ("final-accounts", "Final accounts"),
     ("tax", "Tax"),
     ("payroll", "Payroll"),
     ("audit", "Audit"),
+    ("internal-audit", "Internal audit outsourcing"),
     ("advisory", "Advisory"),
     ("other", "Other"),
 ]

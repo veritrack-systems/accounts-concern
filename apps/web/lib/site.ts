@@ -7,7 +7,7 @@ export function siteUrl(): string {
 }
 
 export function formatAddress(): string[] {
-  return [firm.address.street, firm.address.locality, firm.address.region, firm.address.country];
+  return [firm.address.street, firm.address.postalAddress];
 }
 
 export function formatAddressLine(): string {
@@ -28,6 +28,7 @@ export const staticPaths = [
   "/about",
   "/services",
   "/industries",
+  "/properties",
   "/insights",
   "/tax-calendar",
   "/contact",

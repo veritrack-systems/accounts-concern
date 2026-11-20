@@ -22,7 +22,7 @@ export function MobileNav() {
     <div className="lg:hidden">
       <button
         type="button"
-        className="inline-flex size-11 items-center justify-center rounded-full border border-midnight/20 text-midnight"
+        className="inline-flex size-11 items-center justify-center rounded-sm border border-burgundy/20 text-burgundy"
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={open ? "Close menu" : "Open menu"}
@@ -52,7 +52,7 @@ export function MobileNav() {
             <li className="pt-2">
               <Link
                 href="/book"
-                className="inline-flex min-h-11 items-center rounded-full bg-gold px-5 font-semibold text-midnight"
+                className="inline-flex min-h-12 items-center rounded-sm bg-burgundy px-5 text-sm font-semibold text-white"
                 onClick={() => setOpen(false)}
               >
                 Book a consultation

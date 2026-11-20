@@ -1,7 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
+import { existsSync } from "node:fs";
 
 const port = 3000;
 const baseURL = `http://127.0.0.1:${port}`;
+const channel = process.env.PLAYWRIGHT_CHANNEL ?? (
+  process.platform === "darwin" && existsSync("/Applications/Google Chrome.app") ? "chrome" : undefined
+);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -12,6 +16,7 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "on-first-retry",
+    channel,
   },
   webServer: {
     command: "npm run start -- --hostname 127.0.0.1 --port 3000",
