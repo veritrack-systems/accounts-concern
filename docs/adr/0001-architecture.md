@@ -6,7 +6,7 @@ Accepted for the Phase 1 skeleton.
 
 ## Context
 
-The practice needs a public website first, and a client portal later. The portal will talk to client accounting systems through official OAuth APIs. The firm name and contact details are still placeholders and must be editable in one file.
+The practice needs a public website first, and a client portal later. The portal will talk to client accounting systems through official OAuth APIs. The firm name and contact details live only in `apps/web/config/firm.ts`. The public site URL in that file is still an example origin until the real domain is set.
 
 ## Decision
 

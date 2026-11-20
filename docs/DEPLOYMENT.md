@@ -46,7 +46,7 @@ The plan's "about $35–40 / month from Phase 2" is the production line for Phas
 4. Secrets are generated on the operator's machine, stored in the host's secret UI and a password manager, and never committed. `.env` stays gitignored.
 5. The browser talks to Next.js only. `API_URL` is server-side. Do not create a `NEXT_PUBLIC_` alias for it.
 6. Leave `infra/render.yaml` on `plan: free` until a reviewed change is approved. A Blueprint sync applies the file and can start billing if the plans are raised there.
-7. Replace the placeholders in `firm.ts` before a public launch, and nowhere else. CI rejects copies.
+7. The public name, address, phones, and partner details in `firm.ts` are the real firm identity. Only `firm.url` is still an example origin; set `NEXT_PUBLIC_SITE_URL` to the live site before launch. Do not copy those details into any other file. CI rejects copies.
 
 Generate secrets with:
 
@@ -62,7 +62,7 @@ Use a separate value for `DJANGO_SECRET_KEY` and for `BFF_SHARED_SECRET`.
 
 ### What gets deployed
 
-- The public pages: home, about, services, industries, insights, tax calendar, contact, book a consultation, privacy, terms, cookies, and the client-login placeholder.
+- The public pages: home, about, services, industries, insights, property opportunities, tax calendar, contact, book a consultation, privacy, terms, cookies, and the client-login placeholder.
 - The Next.js routes `POST /api/contact/` and `POST /api/bookings/`, which proxy to Django.
 - The Django service: health check, enquiry storage, rate limit, Turnstile check, and notification email addressed to the mailbox in `firm.ts`.
 - Django admin at the non-default path in `ADMIN_URL`, for reading enquiries. The login page on the site does not accept a password.

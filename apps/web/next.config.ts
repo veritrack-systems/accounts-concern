@@ -8,6 +8,7 @@ loadEnvConfig(path.join(process.cwd(), "../.."));
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ["@accounts/brand"],
+  serverExternalPackages: ["wawoff2"],
   async redirects() {
     const services = {
       "accounting-bookkeeping": "accounting",

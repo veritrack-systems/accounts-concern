@@ -10,13 +10,12 @@ export function SiteFooter() {
       <div><Logo tone="light" /><p className="mt-6 max-w-xs">{firm.promise}</p><p className="mt-4 max-w-xs">Professional financial services for individuals, businesses and organisations across Ghana.</p></div>
       <nav aria-label="Footer"><h2 className="footer-title">Explore</h2><ul>
         {primaryNav.map(item => <li key={item.href}><Link href={item.href}>{item.label}</Link></li>)}
-        <li><Link href="/properties">Property opportunities</Link></li>
         <li><Link href="/login">Client login</Link></li>
       </ul></nav>
       <div><h2 className="footer-title">Let’s talk</h2><address className="mt-5 not-italic">
         <span className="block">{firm.address.street}</span>
         <span className="mt-3 block">{firm.address.postalAddress}</span>
-        {contactLines.map(line => <a key={line.label} className="mt-3 block" href={`tel:${line.phoneE164}`}>{line.phone} <span className="text-[9px]">· {line.label}</span></a>)}
+        {contactLines.map(line => <a key={line.label} className="mt-3 block" href={`tel:${line.phoneE164}`}>{line.phone} <span className="text-[11px]">· {line.label}</span></a>)}
         <a className="mt-3 block" href={`mailto:${firm.email}`}>{firm.email}</a>
         <a className="mt-4 inline-flex items-center gap-2" href={whatsappUrl} target="_blank" rel="noopener noreferrer">Chat on WhatsApp <ArrowUpRight className="size-3" aria-hidden="true" /></a>
       </address></div>
