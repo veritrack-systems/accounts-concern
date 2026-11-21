@@ -6,7 +6,7 @@ export const colors = {
   parchment: "#EEE8DF",
   brass: "#B99355",
   ink: "#292425",
-  muted: "#655D5B",
+  muted: "#4F4846",
   line: "#DCD3C9",
   white: "#FFFFFF",
   // Compatibility names let existing pages share the refreshed system.
@@ -21,5 +21,5 @@ export const brand = {
   colors, fonts,
   radius: { control: "4px", panel: "8px" },
   spacing: { unit: "4px", section: "96px", sectionMobile: "56px" },
-  type: { body: "16px", label: "11px", display: "clamp(3rem, 5vw, 5.25rem)" },
+  type: { body: "16px", support: "15px", label: "13px", display: "clamp(2.75rem, 4.5vw, 4.25rem)" },
 } as const;
