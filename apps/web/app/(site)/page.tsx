@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, ShieldCheck, Scale, LockKeyhole, MapPin, Sparkle } from "lucide-react";
+import Image from "next/image";
+import { ArrowRight, ArrowUpRight, ShieldCheck, Scale, LockKeyhole, MapPin } from "lucide-react";
 import { firm } from "@/config/firm";
 import { Button } from "@/components/ui/button";
-import { Mark } from "@/components/mark";
 import { ServiceCards } from "@/components/service-cards";
 import { ConsultationCta } from "@/components/consultation-cta";
 import { formatInsightDate, getInsights } from "@/lib/insights";
@@ -27,12 +27,23 @@ export default function HomePage() {
             <Link href="/services" className="editorial-link">Explore our services <ArrowRight aria-hidden="true" /></Link></div>
           <p className="hero-note"><MapPin className="size-3.5 text-burgundy" aria-hidden="true" /> Based in {firm.address.locality}, {firm.address.country}. Working with you.</p>
         </div>
-        <div className="brand-panel" aria-label="Our commitment to professional integrity">
-          <div className="brand-panel-top"><span>Built on trust</span><Sparkle className="size-5 text-[#ddc49a]" strokeWidth={1} aria-hidden="true" /></div>
-          <Mark tone="white" className="brand-panel-mark" />
-          <p className="brand-panel-caption">A clear view.<br />A confident way forward.</p>
-          <div className="brand-panel-bottom"><span>Integrity</span><span>Independence</span><span>Excellence</span></div>
-        </div>
+        <figure className="hero-visual">
+          <div className="hero-photo-frame">
+          <Image
+            src="/images/financial-consultation.webp"
+            alt="Business professionals reviewing reports and charts together at a table."
+            width={1200}
+            height={1120}
+            sizes="(max-width: 767px) calc(100vw - 40px), (max-width: 1304px) 45vw, 550px"
+            className="hero-photo"
+            priority
+          />
+          </div>
+          <figcaption className="hero-photo-caption">
+            <p>Clear advice.<br /><em>A confident way forward.</em></p>
+            <span>Accounting, audit, tax & advisory</span>
+          </figcaption>
+        </figure>
       </div>
     </section>
     <section className="client-strip" aria-label="Who we work with"><div className="site-container client-strip-inner">
@@ -60,7 +71,7 @@ export default function HomePage() {
       </article>)}</div>
     </section>
     <section className="border-t border-line" aria-labelledby="property-heading"><div className="site-container flex flex-col justify-between gap-5 py-9 md:flex-row md:items-center">
-      <div><p className="eyebrow">Beyond the balance sheet</p><h2 id="property-heading" className="mt-2 font-serif text-2xl text-burgundy-deep">Explore property opportunities.</h2><p className="mt-2 text-xs leading-relaxed text-muted">Residential, commercial and investment property enquiries.</p></div>
+      <div><p className="eyebrow">Beyond the balance sheet</p><h2 id="property-heading" className="mt-2 font-serif text-2xl text-burgundy-deep">Explore property opportunities.</h2><p className="mt-2 text-base leading-relaxed text-muted">Residential, commercial and investment property enquiries.</p></div>
       <Link href="/properties" className="editorial-link">Explore our property gallery <ArrowUpRight aria-hidden="true" /></Link>
     </div></section>
     <ConsultationCta />
