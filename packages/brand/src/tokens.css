@@ -5,7 +5,7 @@
   --brand-parchment: #eee8df;
   --brand-brass: #b99355;
   --brand-ink: #292425;
-  --brand-muted: #655d5b;
+  --brand-muted: #4f4846;
   --brand-line: #dcd3c9;
   --brand-white: #ffffff;
   --brand-midnight: #450d1d;
@@ -16,4 +16,8 @@
   --brand-radius-control: 4px;
   --brand-radius-panel: 8px;
   --brand-section-space: 96px;
+  --brand-type-body: 1rem;
+  --brand-type-support: 0.9375rem;
+  --brand-type-label: 0.8125rem;
+  --brand-copy-leading: 1.8;
 }

@@ -20,13 +20,13 @@ The approved public name, service descriptor, brand promise, partner details and
 | Parchment | #EEE8DF | Secondary surfaces and quiet section contrast |
 | Brass | #B99355 | Fine rules, decorative accents, restrained details |
 | Ink | #292425 | Body text |
-| Muted | #655D5B | Supporting copy |
+| Muted | #4F4846 | Supporting copy |
 | Line | #DCD3C9 | Dividers and panel outlines |
 | White | #FFFFFF | Cards and primary button text |
 
 Both JPEG logo crops share the modal RGB value (106, 2, 29): #6A021D. This is the sampled source colour, rather than the approximate reference supplied in the brief. JPEG compression produces small variations around that value. The mark was traced from the larger crop using a white-channel threshold and cleaned into six contours with 2.2px simplification and smooth curve segments; it is a faithful raster-derived vector, not an original illustrator master.
 
-Use approximately 65% light canvas, 25% burgundy, 8% typography and 2% brass. Body text uses ink or muted on ivory. Primary buttons use white on burgundy. Brass is not body text on a light background. Pairings are checked at WCAG AA by the brand tests.
+Use approximately 65% light canvas, 25% burgundy, 8% typography and 2% brass. Body text uses ink or muted on ivory. Primary buttons use white on burgundy. Brass is not body text on a light background. Body and supporting copy clear a 7:1 contrast ratio on the light surfaces; controls clear WCAG AA. Pairings are checked by the brand tests.
 
 RGB values are the digital masters. For professional print, ask the printer to proof the burgundy using their paper and ICC profile; the PDF exports contain RGB colours and are not a certified CMYK or PDF/X press file.
 
@@ -49,17 +49,17 @@ Source Serif 4 is used for the wordmark, large headings and selective italic phr
 
 | Element | Specification |
 |---|---|
-| Hero heading | 58–88px desktop; 54–72px mobile, tight leading |
-| Section heading | 35–53px, serif regular |
-| Body | 14–16px, generous 1.8 line height |
-| Small supporting text | 11–12px |
-| Eyebrow | 10–11px, sans semibold, 0.2em tracking |
+| Hero heading | 44–68px desktop; 40–48px mobile, balanced leading |
+| Section heading | 30–44px, serif regular |
+| Body | 16px, generous 1.8 line height |
+| Small supporting text | 15px; minor labels 13px |
+| Eyebrow | 13px, sans semibold, 0.08em tracking |
 | Grid | 1240px maximum, 32px desktop / 20px mobile side margins |
 | Spacing | 4px base unit; 88–96px desktop / 56px mobile sections |
 | Corners | 4px controls, 8px panels; mostly square editorial surfaces |
 | Icons | Lucide line icons, typically 1.2–1.5px stroke |
 
-Use whitespace, fine rules and the mark’s flowing line as the visual vocabulary. Photography should be natural and professional, with consistent neutral crops. The supplied partner image is low resolution (198 × 248px): it is displayed at a modest size without inventing facial detail. The missing portrait uses initials. Respect reduced motion settings and preserve visible keyboard focus.
+Use whitespace, fine rules and the mark’s flowing line as the visual vocabulary. Photography should be natural and professional, with consistent neutral crops. The homepage uses a licensed stock photograph of a report review; source and licence details are in [ASSETS.md](ASSETS.md). Supporting text sits beneath the image rather than over it. The supplied partner image is low resolution (198 × 248px): it is displayed at a modest size without inventing facial detail. The missing portrait uses initials. Respect reduced motion settings and preserve visible keyboard focus.
 
 ## Applications and exports
 

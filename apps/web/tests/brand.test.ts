@@ -28,6 +28,10 @@ describe("brand system", () => {
       [colors.burgundy, colors.ivory], [colors.white, colors.burgundy],
       [colors.ivory, colors.burgundyDeep],
     ]) expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5);
+    for (const [text, background] of [
+      [colors.ink, colors.ivory], [colors.muted, colors.ivory],
+      [colors.muted, colors.parchment],
+    ]) expect(contrast(text, background)).toBeGreaterThanOrEqual(7);
   });
   it("keeps the corrected controls above their contrast floors", () => {
     // Skip link and the not-found action: white on burgundy, against the ivory page.

@@ -19,7 +19,7 @@ export function MobileNav() {
   }, [open]);
 
   return (
-    <div className="lg:hidden">
+    <div className="xl:hidden">
       <button
         type="button"
         className="inline-flex size-11 items-center justify-center rounded-sm border border-burgundy/20 text-burgundy"
