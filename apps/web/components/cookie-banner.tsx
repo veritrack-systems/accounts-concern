@@ -39,7 +39,7 @@ export function CookieBanner() {
         </p>
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-sm bg-burgundy px-5 text-xs font-semibold text-white"
+          className="inline-flex min-h-11 items-center justify-center rounded-sm bg-burgundy px-5 text-sm font-semibold text-white"
           onClick={acknowledge}
         >
           Acknowledge
