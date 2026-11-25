@@ -47,7 +47,7 @@ export const partners = [
     email: "kwamena.bintu@acconcern.com",
     phone: "+233 (0)24 915 0334",
     phoneE164: "+233249150334",
-    photo: null,
+    photo: "/team/kwamena-bintu.jpg",
     biography: "Kwamena Bintu is a Chartered Accountant and a member of ACCA and the Institute of Chartered Accountants, Ghana (ICAG). He holds a BSc in Accounting from the University of Professional Studies, Accra (2014). His audit and accountancy background spans seven years of experience.",
     background: "From 2012 to 2014, he was Finance Manager at Jah Nicorf Limited, developing business proposals and financial projections for construction tenders. His profile lists financial consultancy for Kolgan Consult Limited, Synergy MEP Limited, Lexbert Multimedia Limited and Obaatanpa Mothercare, and board roles at Lexbert Multimedia Limited and Obaatanpa Mother Limited. His audit review experience includes Deng Limited, Alshan Agro Limited, Ghana National Association of the Deaf and Sea 2 See Foundation, alongside government projects and FOAT assessment reporting.",
   },

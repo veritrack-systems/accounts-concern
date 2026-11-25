@@ -32,14 +32,13 @@ async function paint(locator: Locator) {
     return { color: style.color, background: style.backgroundColor, backdrop };
   });
 }
-test("shows the confirmed partners and only the supplied portrait", async ({ page }) => {
+test("shows the confirmed partners and their supplied portraits", async ({ page }) => {
   await page.goto("/about");
   for (const partner of partners) {
     await expect(page.getByRole("heading", { name: partner.fullName })).toBeVisible();
     await expect(page.getByRole("link", { name: partner.email }).first()).toHaveAttribute("href", `mailto:${partner.email}`);
+    await expect(page.getByRole("img", { name: partner.fullName, exact: true })).toBeVisible();
   }
-  await expect(page.getByRole("img", { name: partners[0].fullName, exact: true })).toBeVisible();
-  await expect(page.getByText("KB", { exact: true })).toBeVisible();
 });
 test("a service request carries its topic to the booking form", async ({ page }) => {
   const service = services.find(service => service.bookingTopic === "internal-audit")!;

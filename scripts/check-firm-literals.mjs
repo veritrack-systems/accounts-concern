@@ -10,6 +10,7 @@ const SKIP_DIRS = new Set([
   "node_modules",
   ".git",
   ".next",
+  ".next-dev",
   "coverage",
   "dist",
   "build",
