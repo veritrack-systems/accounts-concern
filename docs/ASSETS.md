@@ -1,5 +1,12 @@
 # Website photography
 
+## Partner portraits
+
+- The existing managing partner portrait is retained in `apps/web/public/team/kingsley-owusu.jpg`.
+- The user supplied the audit partner portrait and confirmed its identity in this session. The local website asset is `apps/web/public/team/kwamena-bintu.jpg`.
+- The new portrait was resized to 900 pixels wide with its aspect ratio preserved and saved as an optimised JPEG. The website displays it on the homepage and about page.
+- Portraits identify the partners; the consultation photograph below illustrates the service.
+
 ## Homepage consultation image
 
 - Local asset: [financial-consultation.webp](../apps/web/public/images/financial-consultation.webp)
