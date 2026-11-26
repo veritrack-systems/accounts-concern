@@ -17,7 +17,7 @@ Phase 1 is the only phase with behaviour to deploy:
 - `apps/web` — Next.js 15 public site, including contact and consultation forms.
 - `services/api` — Django 5 enquiry API (`/health/`, `POST /api/contact/`, `POST /api/bookings/`), Django admin, and empty apps reserved for later phases.
 - `packages/brand` — colour and type tokens the site imports.
-- `infra/render.yaml` — a free-tier Render blueprint for development, not production.
+- `infra/render.yaml` — a free-tier Render blueprint for the API service. It does not create a database. Postgres is Neon, and `DATABASE_URL` is set by hand.
 - `infra/vercel.json` — a blueprint of install commands and static security headers. Vercel does not load it from `infra/`. The live headers come from `apps/web/middleware.ts` and `apps/web/next.config.ts`.
 
 `QuickBooksConnector`, `XeroConnector`, and `CsvConnector` raise `NotImplementedError`. There is no Sage package yet. The host allow-list for QuickBooks, Xero, and Sage is already in `services/api/integrations/base.py`. Accounts, clients, documents, messaging, tax, audit, and tasks are installed Django apps with no models. There is no Sentry SDK, no object-storage client, no Fernet field encryption, no MFA, no row-level security policy, no job runner, and no AI client.
@@ -30,23 +30,23 @@ Estimates, November 2026, before tax. "Preview" means a non-production trial. "P
 
 | Phase | What is live | Preview estimate | Production estimate |
 |---|---|---|---|
-| 1. Firm website | Public site and enquiry API | **$0–2 / month.** Vercel Hobby and Render free are $0. A domain is about $1 / month if bought now ($10–15 / year). The free database expires. | **About $35–40 / month.** Vercel Pro $20, Render Starter web $7, smallest paid Postgres $6 plus about $0.30 / GB storage, domain about $1, email $0 on a free tier. |
-| 2. Client portal | Identity, documents, messages, tasks, audit | Do not put client data on the free tiers. | **About $35–42 / month.** Same compute as Phase 1 production. Cloudflare R2 and Sentry stay on free tiers at this volume. |
-| 3. Accounting connectors | QuickBooks first, then Xero, Sage, and CSV | Provider sandboxes are $0. | **About $35–43 / month.** No routine monthly fee for the provider APIs. A short token-refresh cron is about $0–1. |
-| 4. Year-end tools | Workpapers, tax computations, PDFs, reminders | — | **About $35–55 / month.** Raise Postgres to the 1 GB size (about $19 for compute, plus storage) only if 256 MB struggles. No e-sign vendor is chosen. |
-| 5. AI features | Opt-in assistance on one client's data | Do not send client ledgers to a consumer chatbot plan. | **About $50–90 / month** at low volume. The extra **$10–40** is AI usage and can jump in a busy month. |
+| 1. Firm website | Public site and enquiry API | **$0–2 / month.** Vercel Hobby, the Render free web service, and Neon free are $0. A domain is about $1 / month if bought now ($10–15 / year). | **About $28 / month.** Vercel Pro $20, Render Starter web $7, Neon free $0, domain about $1, email $0 on a free tier. Neon Launch only if a free limit is hit. |
+| 2. Client portal | Identity, documents, messages, tasks, audit | Do not put client data on the free tiers. | **About $28–30 / month.** Same compute as Phase 1 production. Neon stays free unless a limit is hit. Cloudflare R2 and Sentry stay on free tiers at this volume. |
+| 3. Accounting connectors | QuickBooks first, then Xero, Sage, and CSV | Provider sandboxes are $0. | **About $28–31 / month.** No routine monthly fee for the provider APIs. A short token-refresh cron is about $0–1. Neon stays free unless a limit is hit. |
+| 4. Year-end tools | Workpapers, tax computations, PDFs, reminders | — | **About $28–40 / month.** The extra over Phase 3 is a larger Render web instance if PDF rendering needs it. Neon Launch usage only if a free compute or storage limit is hit. There is no fixed database size to buy. No e-sign vendor is chosen. |
+| 5. AI features | Opt-in assistance on one client's data | Do not send client ledgers to a consumer chatbot plan. | **About $40–80 / month** at low volume. The extra **$10–40** is AI usage and can jump in a busy month. |
 
-The plan's "about $35–40 / month from Phase 2" is the production line for Phases 1–3 if the site is on Vercel Pro and Render's smallest paid instances, and AI is still off. Do not add Render's workspace Pro plan ($25 / workspace) or Cloudflare Pro to hit that number. Those are separate purchases.
+The production line for Phases 1–3 is about **$28 / month** if the site is on Vercel Pro, the API is on Render Starter, Neon stays on the free tier, and AI is still off. Do not add Render's workspace Pro plan ($25 / workspace) or Cloudflare Pro to hit that number. Those are separate purchases. Neon Launch is also a separate approval, and only after a free-tier limit is actually hit. Launch has no monthly minimum.
 
 ## Rules that apply to every phase
 
 1. Stephen approves the project or the spend first. Free projects count.
 2. Production deploys come from `main` after the CI and Security workflows are green.
-3. Preview and production use different databases. A pull-request preview never receives production secrets.
+3. Preview and production use different Neon branches. A pull-request preview never receives production secrets.
 4. Secrets are generated on the operator's machine, stored in the host's secret UI and a password manager, and never committed. `.env` stays gitignored.
 5. The browser talks to Next.js only. `API_URL` is server-side. Do not create a `NEXT_PUBLIC_` alias for it.
 6. Leave `infra/render.yaml` on `plan: free` until a reviewed change is approved. A Blueprint sync applies the file and can start billing if the plans are raised there.
-7. The public name, address, phones, and partner details in `firm.ts` are the real firm identity. Only `firm.url` is still an example origin; set `NEXT_PUBLIC_SITE_URL` to the live site before launch. Do not copy those details into any other file. CI rejects copies.
+7. The public name, address, phones, and partner details in `firm.ts` are the real firm identity. The site is live at https://www.acconcern.com. `NEXT_PUBLIC_SITE_URL` must be `https://www.acconcern.com` (no trailing slash). `firm.url` is still an example origin and is used only when that variable is empty, so production must set it. Do not copy the firm details into any other file. CI rejects copies.
 
 Generate secrets with:
 
@@ -93,52 +93,69 @@ The contact form and the consultation form both need the API. A site-only deploy
    `infra/vercel.json` records the same commands without the `cd` (`npm ci` and `npm run build --workspace @accounts/web`). Use that form only if the install working directory is the repository root. Do not copy that file onto the app to "add CSP". It has no content-security policy. The nonce policy is set per request in `apps/web/middleware.ts`. A static CSP header would drop the nonce.
 6. Add the environment variables in the Phase 1 table below to **Production**. For **Preview**, use the dev API and a Turnstile widget that allows `*.vercel.app`, not the production secret set.
 7. Deploy and open the `*.vercel.app` URL. Confirm a page renders and the response includes the headers in the security checklist.
-8. Attach the real domain only when DNS (below) is ready. Add the apex and `www`. Vercel shows the records to create. Redirect one host to the other and use that host as `NEXT_PUBLIC_SITE_URL`, then redeploy. `NEXT_PUBLIC_*` values are baked in at build time.
+8. The site is live at https://www.acconcern.com. `NEXT_PUBLIC_SITE_URL` must be `https://www.acconcern.com`, with no trailing slash. Redirect the apex to `www` if it is not already. `NEXT_PUBLIC_*` values are baked in at build time, so changing the variable requires a redeploy. If the domain records ever need to be recreated, Vercel shows them. Use the host people already use.
 
 **Hobby and Pro.** Hobby is $0 and is acceptable for a personal technical preview. It is the wrong plan for the firm's public site. Pro is $20 / month for one deploying seat and includes $20 of usage credit; extra deploying seats are $20 each; usage past the credit is billed. A brochure site should stay inside the credit. Viewer seats are free. Budget for Pro before the commercial launch, as a separate approval from creating the project.
 
+### Neon
+
+> **Needs Stephen's approval.** Creating the Neon account and the project, even on the free plan. Also needs approval, separately, before moving that project to Launch. Launch has no monthly minimum, but it meters compute and storage. Do not click Create until he agrees.
+
+Postgres is Neon (neon.tech). Render does not host the database. Prices below were checked against Neon's plans page in November 2026.
+
+1. Create a Neon project in a region close to the Render service. Use **AWS eu-central-1 (Frankfurt)** unless the Render service is somewhere else. The Render region should match (Frankfurt on Render). Confirm both dashboards. A distant region adds latency on every request.
+2. Leave the project on the **Free** plan. It is $0. It includes 100 CU-hours per project per month, 1 GB of storage per project, and scale to zero after 5 minutes idle. It does not expire after 30 days. Move to **Launch** only if a free limit is hit, and only after the separate approval. Launch has no monthly minimum: compute is about **$0.106 / CU-hour**, storage about **$0.35 / GB-month**. There is no Render Postgres line item.
+3. In the Neon console, open **Connect** for the production branch (`production` when the project was created in the console, `main` when it was created with the API or CLI). Copy two strings for the same database and role:
+   - **Pooled** (connection pooling on). The host contains `-pooler`. This is `DATABASE_URL` on Render. It must include `sslmode=require`.
+   - **Direct** (connection pooling off). The host has no `-pooler`. This is `DIRECT_DATABASE_URL` on Render.
+4. Keep `channel_binding=require` when Neon includes it. The parameter ties SCRAM authentication to the TLS session. Production settings pass the query string through to psycopg 3, which accepts it, and they also set `sslmode=require` when the URL omits it. If a client errors with an unknown `channel_binding` option, remove only that parameter and keep `sslmode=require`.
+5. Create a **separate Neon branch** for staging and previews. Give that branch its own pooled URL and its own direct URL. The production Render service uses the production branch. A preview or staging API uses the other branch. A pull-request preview never receives the production URL. Do not copy production enquiries into the preview branch.
+6. Store both URLs in the password manager, with the branch name next to them. They are secrets. They do not go in git.
+
+**Migrations.** `python manage.py migrate` runs in the Render build, before the new release starts. The build command sets `DATABASE_URL` to `DIRECT_DATABASE_URL` for that command when the direct string is present. Django takes a session advisory lock, and Neon's pooler is PgBouncer in transaction mode, which does not support that lock. Do not run migrations through the pooled host. A failed migration fails the deploy and leaves the previous release in place. The Phase 1 migration only creates tables. Later phases must not assume a destructive migration can be rolled back by redeploying the old code; restore first (see Backups).
+
+**What production settings do with the URL.** `config.settings.prod` parses `DATABASE_URL` with `dj-database-url` (`ssl_require=True`). It sets `CONN_MAX_AGE` to 300 seconds and `CONN_HEALTH_CHECKS` to true, because a free Neon compute suspends after 5 minutes and drops open connections. When the host contains `-pooler.`, it sets `DISABLE_SERVER_SIDE_CURSORS`, which Django requires for PgBouncer transaction pooling. The running service uses the pooled URL. The migrate command uses the direct URL, so cursors stay available for that process.
+
+**Backups.** Neon point-in-time restore (instant restore) is the first copy. On the free tier the history window is **6 hours**, capped at **1 GB** of changes, and it is not charged. That window is too short to be the only backup. Schedule a `pg_dump` **at least daily** while the project is on the free tier. Use the **direct** connection string. Encrypt the file (`gpg --symmetric --cipher-algo AES256`), store it outside Neon and outside git, and keep the passphrase in the password manager. Once R2 exists (Phase 2), upload the ciphertext to the private backup bucket. On Launch the history window can be extended up to 7 days (the default is 1 day, about $0.20 / GB-month of retained history). Keep the dump even then.
+
+Restore drill, before calling production ready, and again each quarter:
+
+1. Create a **new** Neon branch from a timestamp inside the history window, or restore a `pg_dump` into a new branch. Do not rewind the production branch. Instant restore on the live branch would roll production back.
+2. From a shell that is not the production web service, connect with the new branch's direct URL and run `SELECT count(*) FROM contact_enquiry;`.
+3. Delete that branch when the count matches what you expect.
+4. Write down the date. A backup that has never been restored is not yet a backup.
+
 ### Render
 
-> **Needs Stephen's approval.** Creating the Render workspace and applying `infra/render.yaml`, even on the free plans. The free web service sleeps and the free Postgres expires about 30 days after creation (then a 14-day grace period, then deletion). Free Postgres has no backups. It is a development instance only. Also needs approval, separately: moving the web service to Starter (about $7 / month) and Postgres to the smallest paid size (about $6 / month plus $0.30 / GB storage). Do not upgrade the Render workspace itself to Pro ($25 / month).
+> **Needs Stephen's approval.** Creating the Render workspace and applying `infra/render.yaml`, even on the free web plan. The free web service sleeps. Also needs approval, separately: moving the web service to Starter (about $7 / month). Do not upgrade the Render workspace itself to Pro ($25 / month). Before you confirm a Blueprint sync, read the plan. This file no longer declares a Render database. If an older sync created `accounts-concern-db`, do not let the sync delete it until Neon has a copy and Stephen approves the deletion.
 
 1. Create or open a Render workspace on the free Hobby workspace plan.
 2. New → Blueprint. Point it at this repository and at `infra/render.yaml`.
-3. The file creates:
-   - Web service `accounts-concern-api`, Python, **free** plan, root directory `services/api`.
-   - Postgres `accounts-concern-db`, **free** plan, Postgres 16, database name `accounts`.
-4. The blueprint sets `PYTHON_VERSION` `3.12.3`, `DJANGO_SETTINGS_MODULE` `config.settings.prod`, `WEB_CONCURRENCY` `2`, `ADMIN_URL` `manage-internal/`, `EMAIL_PORT` `587`, `EMAIL_USE_TLS` `true`, `EMAIL_TIMEOUT` `10`, a generated `DJANGO_SECRET_KEY`, and `DATABASE_URL` from the database. `config.settings.prod` refuses to boot if `DJANGO_SECRET_KEY` is shorter than 32 characters, `ALLOWED_HOSTS` is empty, `DATABASE_URL` is empty, `TURNSTILE_SECRET_KEY` is empty or is Cloudflare's published test secret, or the SMTP settings below are missing or still pointed at localhost. Fill the `sync: false` variables before expecting a healthy service:
+3. The file creates one resource: web service `accounts-concern-api`, Python, **free** plan, root directory `services/api`. It does not create a database.
+4. Put the service in the **same region as the Neon project**. Frankfurt on Render matches Neon AWS eu-central-1. Confirm the region list in the dashboard.
+5. The blueprint sets `PYTHON_VERSION` `3.12.3`, `DJANGO_SETTINGS_MODULE` `config.settings.prod`, `WEB_CONCURRENCY` `2`, `ADMIN_URL` `manage-internal/`, `EMAIL_PORT` `587`, `EMAIL_USE_TLS` `true`, `EMAIL_TIMEOUT` `10`, and a generated `DJANGO_SECRET_KEY`. `DATABASE_URL` and `DIRECT_DATABASE_URL` are `sync: false` secrets. Paste them from the Neon step. `config.settings.prod` refuses to boot if `DJANGO_SECRET_KEY` is shorter than 32 characters, `ALLOWED_HOSTS` is empty, `DATABASE_URL` is empty, `TURNSTILE_SECRET_KEY` is empty or is Cloudflare's published test secret, or the SMTP settings below are missing or still pointed at localhost. Fill the `sync: false` variables before expecting a healthy service:
+   - `DATABASE_URL` — the Neon **pooled** string, including `sslmode=require` and, when Neon shows it, `channel_binding=require`.
+   - `DIRECT_DATABASE_URL` — the Neon **direct** string for the same branch. The build uses it for `migrate`. If it is empty, the build falls back to `DATABASE_URL`, which is the wrong host once pooling is on. Set both.
    - `ALLOWED_HOSTS` — the hostname Render assigns, usually `accounts-concern-api.onrender.com`, with no scheme and no port. Add a custom API hostname only if you create one.
    - `TURNSTILE_SECRET_KEY` — the real secret from the Turnstile step below.
    - `BFF_SHARED_SECRET` — the same value as on Vercel.
    - `DEFAULT_FROM_EMAIL` — a sender address on a domain the email provider has verified. `website@localhost` aborts boot.
    - `EMAIL_HOST` — the provider's SMTP hostname, with no scheme and no port.
    - `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` — the SMTP username and password or API key. The password is a secret; the blueprint does not contain one.
-5. Build command, already in the blueprint: `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate`. Start command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`. Health check: `/health/`.
-6. The first successful deploy applies `contact.0001_initial` (enquiry and rate-limit tables). The reserved apps have no migrations yet. Confirm in the shell with `python manage.py showmigrations`.
-7. Open `https://<render-host>/health/`. Expect `{"status":"ok","database":"ok"}`. `/` returns the service name and the health path. There is no browser UI on this host.
-8. Create the first admin user in the Render shell, not in a committed fixture: `python manage.py createsuperuser`. The password validators require at least 12 characters. Store the password in the password manager.
-9. Put the Render origin in Vercel's `API_URL` with no trailing slash, then redeploy Vercel.
+6. Build command, already in the blueprint: `pip install -r requirements.txt && python manage.py collectstatic --noinput && DATABASE_URL="${DIRECT_DATABASE_URL:-$DATABASE_URL}" python manage.py migrate`. Start command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`. Health check: `/health/`.
+7. The first successful deploy applies `contact.0001_initial` (enquiry and rate-limit tables). The reserved apps have no migrations yet. Confirm in the shell with `python manage.py showmigrations`.
+8. Open `https://<render-host>/health/`. Expect `{"status":"ok","database":"ok"}`. `/` returns the service name and the health path. There is no browser UI on this host.
+9. Create the first admin user in the Render shell, not in a committed fixture: `python manage.py createsuperuser`. The password validators require at least 12 characters. Store the password in the password manager.
+10. Put the Render origin in Vercel's `API_URL` with no trailing slash, then redeploy Vercel.
 
-**Free development versus paid production.** Leave the committed blueprint on `plan: free` for a disposable dev service. For production, after the separate approval, create **new** paid resources rather than flipping the dev database:
+**Free development versus paid production.** Leave the committed blueprint on `plan: free` for a disposable dev service. For production, after the separate approval, use a Starter web service rather than editing the committed plan in place:
 
-- Web: Starter instance, about $7 / month, always on. Put it in the same region as the database. Frankfurt is the closest Render region to Accra among the regions typically offered. Confirm the list in the dashboard.
-- Postgres: the smallest paid size, about $6 / month for 256 MB, plus storage at about $0.30 / GB-month. Paid instances have backups. Free instances do not, and they cannot be the system of record.
-- Do not commit `plan: starter` (or a paid database plan) until that change is approved, because the next Blueprint sync would apply it.
-- If Render offers an in-place upgrade of the free database, still treat the free data as disposable. Prefer a new paid database, a dump of anything worth keeping, and a restore drill before deleting the free one.
-- Two gunicorn workers (`WEB_CONCURRENCY` `2`) can exhaust a 512 MB instance. If the service restarts or fails its health check under memory pressure, set `WEB_CONCURRENCY` to `1` and redeploy.
+- Web: Starter instance, about $7 / month, always on, in the same region as Neon (Frankfurt when Neon is eu-central-1).
+- Do not commit `plan: starter` until that change is approved, because the next Blueprint sync would apply it.
+- Two gunicorn workers (`WEB_CONCURRENCY` `2`) can exhaust a 512 MB instance. If the service restarts or fails its health check under memory pressure, set `WEB_CONCURRENCY` to `1` and redeploy. Each worker holds its own connection to the Neon pooler.
+- Neon free still scales to zero after 5 minutes with no queries, even when the Render service is awake. The first request after suspend is slower. Launch can disable scale to zero; that is part of the Launch approval, not a Render setting.
 
 The API process reads `apps/web/config/firm.ts` from the git checkout (`services/api/contact/firm.py`). Render's native Python runtime clones the whole repository and sets the working directory to `services/api`, so that path resolves. A future image that copies only `services/api` will fail closed when an enquiry is sent. Check this with the contact smoke test after the first deploy.
-
-**Migrations.** `migrate` runs in the build before the new release starts. A failed migration fails the deploy and leaves the previous release in place. The Phase 1 migration only creates tables. Later phases must not assume a destructive migration can be rolled back by redeploying the old code; restore the database first (see Rollback).
-
-**Backups.** On the paid database, confirm a backup or point-in-time recovery point is listed before go-live. Retention is shown in the dashboard (Render advertises point-in-time recovery on paid instances; the free plan has none). Once R2 exists (Phase 2), add a weekly encrypted `pg_dump` as well. Until then, the paid provider backup is the only copy, so the restore test below uses that.
-
-Restore test, before calling production ready, and again each quarter:
-
-1. Restore the latest backup to a **new** database. Do not restore over the live one.
-2. From a shell that is not the production web service, connect with the restored URL and run `SELECT count(*) FROM contact_enquiry;`.
-3. Discard the restored database when the count matches what you expect.
-4. Write down the date. A backup that has never been restored is not yet a backup.
 
 ### Other services
 
@@ -146,7 +163,9 @@ Restore test, before calling production ready, and again each quarter:
 
 **Domain and Cloudflare DNS / WAF.**
 
-1. Register the domain only after approval. Start at the registrar's published price.
+The site is already live at https://www.acconcern.com. Use the steps below to repair DNS, not to register a second name. Registering any other domain still needs approval.
+
+1. Register a domain only after approval. Start at the registrar's published price. The live host is `www.acconcern.com`.
 2. Create a free Cloudflare account and add the domain. Use the free plan. Do not buy Cloudflare Pro unless an attack shows the free WAF is not enough; that is a new approval.
 3. Set the apex and `www` to the records Vercel displays. Proxied (orange-cloud) is appropriate. SSL/TLS mode: **Full (strict)**.
 4. Leave the Render hostname off the marketing site. The API does not need a public vanity name for Phase 1. If you add one later, proxy it only after the origin certificate is valid, and add the name to `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`.
@@ -185,7 +204,7 @@ Names match `.env.example`. "Read today" means the current process will use the 
 
 | Variable | Value | Read today |
 |---|---|---|
-| `NEXT_PUBLIC_SITE_URL` | Public `https` origin, no trailing slash. Must match the host people use. Canonical URLs, the sitemap, and Open Graph use it, and fall back to `firm.ts` if it is empty. | Yes. Baked in at build. |
+| `NEXT_PUBLIC_SITE_URL` | `https://www.acconcern.com`, no trailing slash. The site is live on that host. Canonical URLs, the sitemap, and Open Graph use it, and fall back to the example origin in `firm.ts` if it is empty. | Yes. Baked in at build. |
 | `API_URL` | Render origin, no trailing slash. | Yes. Server only. |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Real Turnstile site key. | Yes. Baked in at build. The test site key is a public demo key. |
 | `BFF_SHARED_SECRET` | Shared with Render. | Yes. Without it, Django does not trust the visitor IP forwarded by Next.js, and the rate limit buckets the Render-side address instead. |
@@ -196,7 +215,8 @@ Names match `.env.example`. "Read today" means the current process will use the 
 |---|---|---|
 | `DJANGO_SETTINGS_MODULE` | `config.settings.prod` (set by the blueprint) | Yes |
 | `DJANGO_SECRET_KEY` | Generated by the blueprint. Keep it. Rotating it changes IP hashes and resets the rate-limit window. | Yes |
-| `DATABASE_URL` | From `accounts-concern-db` (set by the blueprint) | Yes |
+| `DATABASE_URL` | Neon pooled string for this environment's branch. Host contains `-pooler`. Includes `sslmode=require`. Keep `channel_binding=require` when Neon shows it. Not from the blueprint. | Yes |
+| `DIRECT_DATABASE_URL` | Neon direct string for the same branch. No `-pooler` in the host. Used only by `migrate` in the build. | Yes, at build. Django does not read it at runtime. |
 | `ALLOWED_HOSTS` | Render hostname, comma-separated if you add another | Yes. Empty aborts boot. |
 | `TURNSTILE_SECRET_KEY` | Real secret | Yes. The test secret aborts boot. |
 | `BFF_SHARED_SECRET` | Same value as Vercel | Yes |
@@ -240,7 +260,7 @@ Run these against the **https** production host, not against `next dev`.
 - **Admin.** The admin path is `manage-internal/`, not `/admin/`. Set `ADMIN_ALLOWED_IPS` if the office has stable addresses. The admin user has a password of at least 12 characters. Argon2id is the first password hasher. MFA does not exist yet: do not create client logins, and do not treat the admin as the portal.
 - **Rate limit.** A sixth contact or booking post from the same IP inside an hour returns 429 with `Retry-After: 3600`. Contact and booking are counted separately. Direct posts to Render are limited too, but the visitor IP is trusted only when `X-BFF-Secret` matches.
 - **Data protection.** The privacy page is a draft notice for website enquiries under the Data Protection Act, 2012 (Act 843). Registration with the Data Protection Commission is the firm's action, not a setting in this repo. Enquiry rows keep name, email, phone, and message. Do not ask visitors for a TIN or Ghana Card on these forms.
-- **Backups.** On a paid database, the restore test above has been done once. On the free database, do not store anything you cannot lose, and do not call that environment production.
+- **Backups.** The Neon restore drill above has been done once, and a scheduled `pg_dump` exists, before this environment is called production. The free history window is 6 hours. Do not treat that window as the only copy.
 - **Access control of what exists.** Contact, booking, and health are public on purpose. Every other DRF permission defaults to authenticated, and there is no other data route yet.
 
 ### Smoke test
@@ -266,10 +286,10 @@ Production will not boot until `EMAIL_HOST` and the related SMTP variables are s
 
 ### Rollback
 
-1. **Vercel.** Deployments → the previous healthy production deployment → Promote. This restores the previous public env values as well, because they were baked into that build. Promoting does not delete the Render database.
+1. **Vercel.** Deployments → the previous healthy production deployment → Promote. This restores the previous public env values as well, because they were baked into that build. Promoting does not change the Neon branch.
 2. **Bad public env var.** Fix the variable, redeploy, and do not promote a build that inlined the test Turnstile key or the wrong origin.
 3. **Render.** Roll back to the previous deploy from the dashboard. Phase 1's migration only adds tables, so the previous release still runs against the new schema.
-4. **DNS.** If the new domain is the problem, detach it in Vercel. With a 300-second TTL this falls back within a few minutes. Do not delete the Render service or the database as a way to undo a bad release.
+4. **DNS.** If the new domain is the problem, detach it in Vercel. With a 300-second TTL this falls back within a few minutes. Do not delete the Render service or the Neon project as a way to undo a bad release.
 5. **Email storm or spam.** Rotate `TURNSTILE_SECRET_KEY` (redeploy Render) and, if needed, pause the web service. Stored enquiries remain.
 
 ### Estimated monthly cost
@@ -280,11 +300,11 @@ Production will not boot until `EMAIL_HOST` and the related SMTP variables are s
 |---|---|---|
 | Vercel | Hobby $0 (non-commercial only) | Pro **$20** |
 | Render web | Free $0, sleeps after about 15 minutes of no traffic | Starter **$7** |
-| Render Postgres | Free $0, expires about 30 days after creation, no backups | **$6** plus about **$0.30 / GB** |
+| Neon Postgres | Free **$0**. 100 CU-hours and 1 GB storage per project. History window 6 hours. Does not expire after 30 days. | Free **$0**. **Launch** only if a limit is hit: no monthly minimum, about **$0.106 / CU-hour** and **$0.35 / GB-month**. |
 | Domain | $0 until you buy one | about **$1** (from $10–15 / year) |
 | Cloudflare DNS, WAF, Turnstile | $0 | $0 |
 | Email | $0 inside the free tier | $0 until the free cap |
-| **Total** | **$0–2** | **about $35–40** |
+| **Total** | **$0–2** | **about $28** |
 
 ---
 
@@ -308,7 +328,7 @@ The same Vercel project and the same Render service are updated. Do not create a
 
 ### Prerequisites
 
-- Phase 1 production is on paid Render, with one successful restore test.
+- Phase 1 production API is on Render Starter, the database is the Neon production branch, and one successful restore drill has been recorded.
 - The Phase 2 acceptance tests in the plan are in the merged code, not only in this guide: cross-tenant 404s, staff MFA, Argon2id, lockout, 30-minute idle timeout, CSRF, encrypted private objects, append-only audit, and an 80% backend coverage floor.
 - A decision on who may invite clients (staff only; no public self-signup).
 - Office IP addresses, if `ADMIN_ALLOWED_IPS` will be enforced.
@@ -320,29 +340,29 @@ The same Vercel project and the same Render service are updated. Do not create a
 1. Confirm Root Directory is still `apps/web` and **Include source files outside of the Root Directory** is still on.
 2. Add the Phase 2 variables the merged code actually reads. The names below are the intended set; skip any name the merged settings do not load, and add any name that code introduces. Do not invent a parallel `NEXT_PUBLIC_` copy of a secret.
 3. Redeploy production from `main`.
-4. Confirm previews still point at the **dev** database.
+4. Confirm previews still point at the **staging Neon branch**, not the production branch.
 5. Session cookies are `HttpOnly`, `Secure`, `SameSite=Lax` in current production settings. The idle timeout is **not** configured today (Django's default session age is two weeks, and `SESSION_SAVE_EVERY_REQUEST` is unset). Do not open the portal until the merged settings expire an idle session after 30 minutes.
 
 The content-security policy must stay nonce-based. If the merged portal loads a new host (for example a Sentry ingest host or an R2 upload host in the browser), add that host in `apps/web/lib/security.ts` in the same pull request. Do not add `unsafe-inline` to `script-src`.
 
 ### Render
 
-> **Needs Stephen's approval.** A larger web instance or a larger database if the Starter / 256 MB pair cannot run the portal, and a Render Cron service if reminders are not yet run any other way. Creating those is a new charge. Staying on the Phase 1 paid sizes is not a new charge.
+> **Needs Stephen's approval.** A larger Render web instance if Starter cannot run the portal, Neon Launch if a free compute or storage limit is hit, and a Render Cron service if reminders are not yet run any other way. Creating those is a new charge. Staying on the Phase 1 Render Starter size, with Neon still on the free tier, is not a new charge.
 
-1. Deploy the same service from `main`. `migrate` in the build applies the new migrations. Read them first. Take a paid-plan backup (or a `pg_dump`) immediately before the first portal migration.
+1. Deploy the same service from `main`. `migrate` in the build applies the new migrations, using `DIRECT_DATABASE_URL`. Read them first. Take a `pg_dump` (or a Neon branch from the current timestamp) immediately before the first portal migration.
 2. Confirm row-level security policies migrated with the tables. If the migration does not enable RLS, do not invite clients. Application-level filters are not a substitute for the Phase 2b control in the plan.
 3. Keep `DJANGO_SETTINGS_MODULE=config.settings.prod` and `DEBUG` off.
-4. Run `python manage.py showmigrations` and the portal test suite against a restored copy, not against production, if you need to rehearse.
-5. Free-plan dev stays disposable. When the 30-day database expires, replace it with another free database under the same approved dev blueprint. That replacement is still free and still holds no client data. Do not copy production into it.
+4. Run `python manage.py showmigrations` and the portal test suite against a restored branch, not against production, if you need to rehearse.
+5. Staging stays on its own Neon branch and holds no client data. Do not copy the production branch into it. Neon free does not expire after 30 days. That is not a reason to put client data there.
 
-**Backups.** Keep the provider's daily backups. Add a weekly job once R2 exists:
+**Backups.** Keep Neon point-in-time restore, and keep the scheduled `pg_dump` from Phase 1. On the free tier the history window is still 6 hours, so the dump remains the copy that outlives that window. Once R2 exists, add the upload:
 
-1. `pg_dump` the production database.
+1. `pg_dump` the production database with the **direct** connection string.
 2. Encrypt the dump with a passphrase that lives in the password manager (`gpg --symmetric --cipher-algo AES256` is enough).
 3. Upload the ciphertext to a private R2 bucket, under a prefix separate from client documents.
 4. Put the passphrase nowhere in Render's env if the same env is widely visible; a second secret with limited access is better.
 
-Restore test each quarter, to a new database, then discard it. Record the date.
+Restore drill each quarter: a new Neon branch, or a dump loaded into a new branch, then delete that branch. Do not rewind production. Record the date.
 
 ### Other services
 
@@ -432,13 +452,13 @@ Phase 1 checks still apply. Add:
 
 1. Promote the previous Vercel deployment if the UI is the problem.
 2. If a migration has not run, roll the Render deploy back.
-3. If a migration has run, restore the pre-deploy backup to a new database, point `DATABASE_URL` at it only after you have confirmed the old code matches that schema, and then roll the deploy back. Do this in a maintenance window.
+3. If a migration has run, restore the pre-deploy dump (or a history point) to a **new** Neon branch. Point `DATABASE_URL` and `DIRECT_DATABASE_URL` at that branch only after you have confirmed the old code matches that schema, and then roll the deploy back. Do this in a maintenance window. Do not rewind the production branch in place unless you have already accepted losing every write since that timestamp.
 4. Documents already written to R2 are not deleted by a code rollback. Leave them. A later forward-fix can read them if the storage key format did not change.
 5. To stop access immediately without a restore, unset the session signing key only as a last resort: rotating `DJANGO_SECRET_KEY` logs everyone out, and it also breaks decryption if that key was reused as the field key. Do not use one key for both jobs.
 
 ### Estimated monthly cost
 
-**Estimate, before tax.** Same production floor as late Phase 1, about **$35–42 / month**: Vercel Pro $20, Render Starter $7, Postgres about $6.30, domain about $1, R2 $0 inside 10 GB, Sentry $0, email $0 inside the free tier. The extra couple of dollars over Phase 1 is backup storage and a small amount of R2. A jump to the 1 GB Postgres size is about $19 of compute instead of $6 and needs its own approval.
+**Estimate, before tax.** Same production floor as late Phase 1, about **$28–30 / month**: Vercel Pro $20, Render Starter $7, Neon $0 on the free tier, domain about $1, R2 $0 inside 10 GB, Sentry $0, email $0 inside the free tier. The extra over Phase 1 is a small amount of R2. Neon Launch is not part of this floor. Approve it only if a free compute or storage limit is hit.
 
 ---
 
@@ -567,7 +587,7 @@ Commented in `.env.example` under Phase 3. Not read today. Set on Render only.
 
 ### Estimated monthly cost
 
-**Estimate, before tax.** Still **about $35–43 / month**. Intuit, Xero, and Sage developer apps add $0 of routine platform fee. The cron adds about $0–1. Client subscriptions to those products are not part of this bill. Intuit's production review is a time cost, not a line item confirmed as a fee; confirm that on their developer site before approving the questionnaire, in case a programme fee has been added.
+**Estimate, before tax.** Still **about $28–31 / month**. Intuit, Xero, and Sage developer apps add $0 of routine platform fee. The cron adds about $0–1. Neon stays on the free tier unless a limit is hit. Client subscriptions to those products are not part of this bill. Intuit's production review is a time cost, not a line item confirmed as a fee; confirm that on their developer site before approving the questionnaire, in case a programme fee has been added.
 
 ---
 
@@ -649,7 +669,7 @@ Keep `FIELD_ENCRYPTION_KEY`, the R2 variables, and the provider variables from e
 
 ### Estimated monthly cost
 
-**Estimate, before tax. About $35–55 / month.** The $35–43 Phase 3 floor still holds if PDFs run on the Starter instance and the 256 MB database. Budget up to about $55 if you approve the 1 GB Postgres size (about $19 compute instead of $6) or a slightly larger web instance for PDF rendering. Email and R2 stay at $0 until a cap is crossed. An e-sign vendor is not included.
+**Estimate, before tax. About $28–40 / month.** The $28–31 Phase 3 floor still holds if PDFs run on the Starter instance and Neon stays inside the free limits. Budget up to about $40 if you approve a slightly larger Render web instance for PDF rendering. Neon Launch usage is extra, and only if a free compute or storage limit is hit. There is no fixed database size to buy. Email and R2 stay at $0 until a cap is crossed. An e-sign vendor is not included.
 
 ---
 
@@ -690,7 +710,7 @@ If the UI streams tokens, the content-security policy `connect-src` stays `'self
 
 > **Needs Stephen's approval.** Creating the provider account, adding a payment method, and setting `AI_ENABLED=true` in production. Agree a monthly cap (the estimate below uses $40 as a review point, not a recommendation to spend that much).
 
-No new database tier is required for the feature itself. Raise Render only if the extra request time causes health-check failures, and approve that separately.
+No new Neon plan is required for the feature itself. Stay on the free tier unless a limit is hit. Raise the Render web service only if the extra request time causes health-check failures, and approve that separately.
 
 ### Other services
 
@@ -701,7 +721,7 @@ No new database tier is required for the feature itself. Raise Render only if th
 | OpenAI API | Use the API, not ChatGPT consumer plans. Confirm the current API data policy and opt out of any training toggle. | Per token. Set a monthly budget cap. |
 | Anthropic API | Same: API product, confirm the current data policy. | Per token. Set a monthly budget cap. |
 
-A model you host yourself on Render is a much larger instance and is not the default. It would be its own approval and would not fit the $35–40 base.
+A model you host yourself on Render is a much larger instance and is not the default. It would be its own approval and would not fit the about $28 base.
 
 **Sentry and logs.** Scrub prompts and completions. A ledger dumped into a log line is a failed check. Store the staff member's accept/reject decision in the audit log. Do not store the full prompt there if it contains transaction rows; store the model name, the client id, and the decision.
 
@@ -749,11 +769,11 @@ Commented in `.env.example` under Phase 5. Not read today. Set on Render.
 
 ### Estimated monthly cost
 
-**Estimate, before tax. About $50–90 / month** at low volume.
+**Estimate, before tax. About $40–80 / month** at low volume.
 
 | Piece | Estimate |
 |---|---|
-| Phases 1–4 production floor | about $35–55 |
+| Phases 1–4 production floor | about $28–40, with Neon still free unless a limit is hit |
 | Model API, light internal use | about $10–40 |
 | A busy month or a long chatbot | uncapped unless you set a cap |
 

@@ -72,6 +72,8 @@ TEMPLATES = [
     },
 ]
 
+# Local and test default. Production replaces this in config.settings.prod so a
+# Neon URL gets SSL, a short connection lifetime, and pooler-safe cursors.
 DATABASES = {
     "default": dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
