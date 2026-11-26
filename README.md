@@ -2,7 +2,7 @@
 
 Phase 1 monorepo for the public firm website and a small API skeleton. The public name, tagline, and contact details live only in [`apps/web/config/firm.ts`](apps/web/config/firm.ts). A CI check fails if those literals appear anywhere else.
 
-Nothing in this repository provisions a paid service. Vercel and Render configs are blueprints for later, after they are approved
+Nothing in this repository provisions a host or a database. The public site is live on Vercel at https://www.acconcern.com. The API runs on Render. Postgres is Neon (free tier to start), not a Render-managed database. Creating or upgrading any of those still needs approval.
 
 ## Layout
 
@@ -11,7 +11,7 @@ Nothing in this repository provisions a paid service. Vercel and Render configs 
 | `apps/web` | Next.js 15, TypeScript, Tailwind, public site |
 | `services/api` | Django 5 and Django REST framework |
 | `packages/brand` | Burgundy identity, shared colour and type tokens, SVG marks, licensed fonts |
-| `infra` | Local Postgres, plus Render and Vercel blueprints |
+| `infra` | Local Postgres for development. Render blueprint for the API (no database resource). Vercel blueprint |
 | `.github/workflows` | Lint, typecheck, tests, dependency and secret scans |
 | `docs` | Architecture note, threat model, local runbook, [deployment guide](docs/DEPLOYMENT.md) |
 
@@ -32,13 +32,13 @@ services/api/.venv/bin/python services/api/manage.py migrate
 
 The site reads the root `.env`. Firm contact details are not environment variables. Change them in `apps/web/config/firm.ts`. The API reads that same file when it addresses the notification email.
 
-Postgres is optional in development. Without `DATABASE_URL`, Django uses a local sqlite file. To use Postgres:
+Postgres is optional in development. Without `DATABASE_URL`, Django uses a local sqlite file. To use Postgres locally:
 
 ```bash
 docker compose -f infra/docker-compose.dev.yml up -d
 ```
 
-Then set `DATABASE_URL` as described in `.env.example`. The database password in that compose file is a local default, not a production secret.
+Then set `DATABASE_URL` as described in `.env.example`. The database password in that compose file is a local default, not a production secret. Production and staging use Neon. Do not point this compose file at a Neon branch.
 
 ## Run
 
@@ -74,12 +74,15 @@ cd services/api && .venv/bin/ruff check . && .venv/bin/pytest
 
 `npm test` includes the firm-literal scan. Playwright smoke tests need a production build first (`npm run build`) and Chromium (`npx playwright install chromium`).
 
-## Deployment (not done here)
+## Deployment
 
-The phase-by-phase procedure is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): firm website, client portal, accounting connectors, year-end tools, and AI features. It includes the Vercel and Render steps, the other services each phase needs, environment variables, go-live checks, smoke tests, rollback, and a cost table. Do not create a host or buy a plan until Stephen approves it. The guide does not provision anything.
+The public site is live at https://www.acconcern.com. `NEXT_PUBLIC_SITE_URL` on Vercel must be `https://www.acconcern.com` (no trailing slash).
 
-- **Web:** Vercel project root `apps/web`, with "include source files outside of the root directory" enabled so `packages/brand` resolves. Do not create the project until it is approved. Hobby is non-commercial; plan on Pro before a commercial launch. The strict content security policy is set per request in `apps/web/middleware.ts` (nonce, no `unsafe-inline` scripts, `frame-ancestors 'none'`). Other security headers are also declared in `next.config.ts` and `infra/vercel.json`.
-- **API:** `infra/render.yaml` targets the free web and database plans, which are for development only. Production needs the paid starter tiers described in the deployment guide, after approval.
+The phase-by-phase procedure is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): firm website, client portal, accounting connectors, year-end tools, and AI features. It includes the Vercel, Render, and Neon steps, the other services each phase needs, environment variables, go-live checks, smoke tests, rollback, and a cost table. Do not create a host or buy a plan until Stephen approves it. The guide does not provision anything.
+
+- **Web:** Vercel project root `apps/web`, with "include source files outside of the root directory" enabled so `packages/brand` resolves. Hobby is non-commercial; plan on Pro before a commercial launch. The strict content security policy is set per request in `apps/web/middleware.ts` (nonce, no `unsafe-inline` scripts, `frame-ancestors 'none'`). Other security headers are also declared in `next.config.ts` and `infra/vercel.json`.
+- **API:** `infra/render.yaml` is the Render web service only, on the free plan until a paid change is approved. It does not create a database.
+- **Postgres:** Neon. `DATABASE_URL` on Render is the pooled connection string (`sslmode=require`), set by hand. Migrations on deploy use the direct string. See the deployment guide.
 
 Required variables are listed in `.env.example`. Names for later phases are commented there and are not read by the application yet. Do not commit `.env`.
 
