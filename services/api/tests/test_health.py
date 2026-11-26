@@ -65,6 +65,13 @@ def test_production_settings_reject_placeholder_secrets():
             "DATABASE_URL": "postgres://db.example/app",
             "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
             "ADMIN_URL": "manage-internal/",
+            "EMAIL_HOST": "smtp.example.com",
+            "EMAIL_PORT": "587",
+            "EMAIL_HOST_USER": "apikey",
+            "EMAIL_HOST_PASSWORD": "secret-value",
+            "EMAIL_USE_TLS": "true",
+            "EMAIL_TIMEOUT": "10",
+            "DEFAULT_FROM_EMAIL": "website@example.com",
         }
     )
 

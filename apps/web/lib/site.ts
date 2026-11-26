@@ -7,11 +7,19 @@ export function siteUrl(): string {
 }
 
 export function formatAddress(): string[] {
-  return [firm.address.street, firm.address.locality, firm.address.region, firm.address.country];
+  return [firm.address.street, firm.address.postalAddress];
 }
 
 export function formatAddressLine(): string {
   return formatAddress().join(", ");
+}
+
+/** The box number only, parsed from the postal address kept in firm.ts. */
+export function postOfficeBoxNumber(postalAddress: string): string {
+  const match = postalAddress.match(/P\.O\.\s*Box\s+([^,]+)/i);
+  const box = match?.[1]?.trim();
+  if (!box) throw new Error("firm.ts postal address has no post office box number.");
+  return box;
 }
 
 export const primaryNav = [
@@ -20,6 +28,7 @@ export const primaryNav = [
   { href: "/industries", label: "Industries" },
   { href: "/insights", label: "Insights" },
   { href: "/tax-calendar", label: "Tax calendar" },
+  { href: "/properties", label: "Property opportunities" },
   { href: "/contact", label: "Contact" },
 ] as const;
 
@@ -28,6 +37,7 @@ export const staticPaths = [
   "/about",
   "/services",
   "/industries",
+  "/properties",
   "/insights",
   "/tax-calendar",
   "/contact",

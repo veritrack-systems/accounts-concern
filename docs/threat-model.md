@@ -7,7 +7,7 @@ Scope: the public website and the enquiry API. The client portal, document store
 - Enquiry contents (name, email, phone, message, requested meeting)
 - The practice inbox that receives them
 - Availability of the site and the API
-- The placeholder firm identity, which should not drift across the codebase
+- The firm identity in `firm.ts`, which must not be copied elsewhere in the codebase
 
 Out of scope for now: client ledgers, OAuth tokens, uploaded files, staff passwords in production use.
 
@@ -33,7 +33,7 @@ Out of scope for now: client ledgers, OAuth tokens, uploaded files, staff passwo
 | Secrets in git | `.env` is ignored. `.env.example` has empty secrets and published Turnstile test keys. Gitleaks, npm audit, and pip-audit run in CI |
 | Firm identity copied into a template | `scripts/check-firm-literals.mjs` fails CI |
 | Sensitive data in the browser | The public form does not ask for TIN, Ghana Card, or a password. The login page does not post credentials |
-| Email failure | The enquiry row is kept and the API returns 502 if notification sending throws. Development prints the message to the console |
+| Email failure | Production refuses to boot without a real SMTP host, credentials, TLS or SSL, a timeout, and a verified from-address, so an unwired server cannot accept the form and then fail. If sending still throws, the enquiry row is kept and the API returns 502. Development prints the message to the console |
 
 ## Residual risk
 
@@ -46,3 +46,5 @@ Out of scope for now: client ledgers, OAuth tokens, uploaded files, staff passwo
 ## Data protection
 
 The privacy page is a draft notice for website enquiries under the Data Protection Act, 2012 (Act 843). It names the controller from `firm.ts`, states the purpose, the 24-month enquiry retention, and how to make a request. Registration with the Data Protection Commission is an action for the firm, not something this repository performs.
+
+Go-live checks for this phase, and the intended controls for the portal and later phases, are in [docs/DEPLOYMENT.md](DEPLOYMENT.md). Those later controls are not implemented in this tree.
