@@ -24,6 +24,7 @@ test("mobile menu opens", async ({ page }, testInfo) => {
   await page.getByRole("button", { name: "Open menu" }).click();
   const menu = page.getByRole("navigation", { name: "Primary" });
   await expect(menu.getByRole("link", { name: "Tax calendar" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Property opportunities" })).toBeVisible();
 });
 
 test("unknown routes render the not-found page", async ({ page }) => {

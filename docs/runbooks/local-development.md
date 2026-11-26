@@ -48,7 +48,9 @@ npm run build && npm run test:e2e
 (cd services/api && .venv/bin/ruff check . && .venv/bin/pytest)
 ```
 
-Playwright uses `next start` on 127.0.0.1:3000. Stop any other process on that port first.
+Development writes its generated files to `apps/web/.next-dev`; production builds use `apps/web/.next`. You can keep the development server running while building. Playwright starts its own production server on 127.0.0.1:3100 and does not reuse the development server.
+
+After changing `next.config.ts`, restart the development server. If an older server reports missing JavaScript chunks or manifests, stop it and run `npm run dev` again so it loads the separate development output directory.
 
 ## Changing the firm name
 
@@ -60,3 +62,5 @@ Edit `apps/web/config/firm.ts` only. Do not paste the name, email, phone, street
 - No client login. `/login` explains that the portal is later.
 - QuickBooks, Xero, and CSV connectors raise `NotImplementedError`.
 - Staff MFA, row-level tenancy, document storage, and the tax-rule editor are not in this phase.
+
+Hosting steps, when a deployment is approved, are in [docs/DEPLOYMENT.md](../DEPLOYMENT.md). This runbook does not start those hosts.

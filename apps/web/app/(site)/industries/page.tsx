@@ -13,12 +13,12 @@ export default function IndustriesPage() {
     <>
       <PageHeader
         eyebrow="Industries"
-        title="The same filings, different pressure points."
-        lede="GRA deadlines do not change by industry. The place a file usually breaks does. These are the points we look at first."
+        title="Your context. Our understanding."
+        lede="From individuals and growing SMEs to corporates, NGOs and donor-funded projects, we shape our support around the way you work."
       />
       <div className="mx-auto w-full max-w-6xl space-y-6 px-5 py-14">
         {industries.map((industry) => (
-          <section key={industry.slug} id={industry.slug} className="rounded-2xl border border-midnight/10 bg-white p-6 md:p-8" aria-labelledby={`${industry.slug}-heading`}>
+          <section key={industry.slug} id={industry.slug} className="rounded-lg border border-line bg-white p-6 md:p-8" aria-labelledby={`${industry.slug}-heading`}>
             <h2 id={`${industry.slug}-heading`} className="font-serif text-3xl text-midnight">
               {industry.title}
             </h2>
