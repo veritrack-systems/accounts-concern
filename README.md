@@ -2,7 +2,7 @@
 
 Phase 1 monorepo for the public firm website and a small API skeleton. The public name, tagline, and contact details live only in [`apps/web/config/firm.ts`](apps/web/config/firm.ts). A CI check fails if those literals appear anywhere else.
 
-Nothing in this repository provisions a paid service. Vercel and Render configs are blueprints for later, after they are approved.
+Nothing in this repository provisions a paid service. Vercel and Render configs are blueprints for later, after they are approved
 
 ## Layout
 
