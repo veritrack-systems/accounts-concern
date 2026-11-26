@@ -27,5 +27,6 @@ test("sitemap and robots are published", async ({ request }) => {
   const xml = await sitemap.text();
   expect(xml).toContain("/contact");
   expect(xml).toContain("/tax-calendar");
-  expect(xml).toContain("/services/tax-vat");
+  expect(xml).toContain("/services/taxation");
+  expect(xml).toContain("/properties");
 });

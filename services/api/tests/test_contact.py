@@ -59,6 +59,16 @@ def test_unexpected_errors_stay_json(client):
 
 
 @pytest.mark.django_db
+def test_email_failure_keeps_the_enquiry_and_returns_502(client):
+    with patch("contact.services.EmailMessage.send", side_effect=OSError("smtp down")):
+        response = client.post("/api/contact/", contact_payload(), content_type="application/json")
+    assert response.status_code == 502
+    assert Enquiry.objects.count() == 1
+    assert mail.outbox == []
+    assert "smtp down" not in response.content.decode()
+
+
+@pytest.mark.django_db
 def test_contact_delivers_to_the_firm_inbox(client):
     response = client.post("/api/contact/", contact_payload(), content_type="application/json")
     assert response.status_code == 201
@@ -131,12 +141,15 @@ def test_old_rate_hits_do_not_count(client):
 
 
 @pytest.mark.django_db
-def test_booking_request(client):
-    response = client.post("/api/bookings/", booking_payload(), content_type="application/json")
+@pytest.mark.parametrize("topic", ["tax", "bookkeeping", "internal-audit"])
+def test_booking_request(client, topic):
+    response = client.post(
+        "/api/bookings/", booking_payload(topic=topic), content_type="application/json"
+    )
     assert response.status_code == 201
     enquiry = Enquiry.objects.get(kind=Enquiry.Kind.BOOKING)
     assert enquiry.mode == "video"
-    assert enquiry.topic == "tax"
+    assert enquiry.topic == topic
     assert mail.outbox[0].subject == "Consultation request"
     assert mail.outbox[0].to == [firm_email()]
 
