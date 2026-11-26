@@ -6,7 +6,7 @@ Accepted for the Phase 1 skeleton.
 
 ## Context
 
-The practice needs a public website first, and a client portal later. The portal will talk to client accounting systems through official OAuth APIs. The firm name and contact details live only in `apps/web/config/firm.ts`. The public site URL in that file is still an example origin until the real domain is set.
+The practice needs a public website first, and a client portal later. The portal will talk to client accounting systems through official OAuth APIs. The firm name and contact details live only in `apps/web/config/firm.ts`. The public site is live at https://www.acconcern.com. `firm.url` is still an example origin used only when `NEXT_PUBLIC_SITE_URL` is empty. Production must set `NEXT_PUBLIC_SITE_URL` to `https://www.acconcern.com`.
 
 ## Decision
 
@@ -16,7 +16,7 @@ The practice needs a public website first, and a client portal later. The portal
 - The public name, tagline, email, phone, street address, postal code, and canonical URL are literals only in `apps/web/config/firm.ts`. CI scans the rest of the tree.
 - Sessions, Argon2id, and a non-default admin path are configured now. Login, MFA, tenancy, documents, and accounting connectors are interfaces or empty apps until a later phase.
 - Content-Security-Policy is nonce based and forbids `unsafe-inline` scripts. Next.js applies the nonce while it renders, which means HTML is rendered per request rather than fully static. That is a deliberate trade for the header requirement. `upgrade-insecure-requests` is added only when the request is already on HTTPS and not on localhost, so local production builds still load.
-- No paid host, database, email provider, or error tracker is created by this change. Render and Vercel files are blueprints. The free Render database is documented as development-only.
+- No paid host, database, email provider, or error tracker is created by this change. The site is on Vercel and the API is on Render. Postgres is Neon, on the free tier to start, not a Render-managed database. `infra/render.yaml` blueprints the API service only. `DATABASE_URL` is set from the Neon pooled connection string.
 - Notification email uses Django's console backend in development and is addressed to the email parsed from `firm.ts`.
 
 ## Consequences
