@@ -1,11 +1,23 @@
 :root {
-  --brand-midnight: #14213d;
-  --brand-gold: #e0a526;
-  --brand-terracotta: #c4532d;
-  --brand-kente-green: #2e7d4f;
-  --brand-sand: #faf6ee;
-  --brand-muted: #3a4660;
-  --brand-clay: #8c3418;
-  --brand-forest: #1b5232;
+  --brand-burgundy: #6a021d;
+  --brand-burgundy-deep: #450d1d;
+  --brand-ivory: #f8f5f0;
+  --brand-parchment: #eee8df;
+  --brand-brass: #b99355;
+  --brand-ink: #292425;
+  --brand-muted: #4f4846;
+  --brand-line: #dcd3c9;
   --brand-white: #ffffff;
+  --brand-midnight: #450d1d;
+  --brand-gold: #b99355;
+  --brand-terracotta: #6a021d;
+  --brand-sand: #f8f5f0;
+  --brand-clay: #6a021d;
+  --brand-radius-control: 4px;
+  --brand-radius-panel: 8px;
+  --brand-section-space: 96px;
+  --brand-type-body: 1rem;
+  --brand-type-support: 0.9375rem;
+  --brand-type-label: 0.8125rem;
+  --brand-copy-leading: 1.8;
 }

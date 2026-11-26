@@ -1,172 +1,107 @@
 import Link from "next/link";
-import { firm } from "@/config/firm";
+import Image from "next/image";
+import { ArrowRight, ArrowUpRight, Check, MapPin, ShieldCheck, Scale, LockKeyhole, Building2, MessageCircle, Plus } from "lucide-react";
+import { firm, partners, whatsappUrl } from "@/config/firm";
 import { Button } from "@/components/ui/button";
-import { Mark } from "@/components/mark";
+import { ServiceCards } from "@/components/service-cards";
+import { ConsultationCta } from "@/components/consultation-cta";
 import { formatInsightDate, getInsights } from "@/lib/insights";
-import { industries } from "@/lib/industries";
-import { services } from "@/lib/services";
 
+const clients = ["Individuals", "SMEs & start-ups", "Corporate organisations", "NGOs & institutions"];
+const principles = [
+  { icon: ShieldCheck, title: "Clarity you can rely on", text: "Accurate records, meaningful reports and practical advice to help you make informed decisions." },
+  { icon: Scale, title: "Integrity in everything we do", text: "Independent judgement and professional standards, with accountability at every step." },
+  { icon: LockKeyhole, title: "A relationship built on trust", text: "Personal attention and care for the financial and business information you entrust to us." },
+];
 const steps = [
-  {
-    number: "01",
-    title: "A scoped conversation",
-    text: "We agree what the file covers, who does what, and when you will hear from us. No open-ended retainer unless you ask for one.",
-  },
-  {
-    number: "02",
-    title: "A monthly rhythm",
-    text: "Books, payroll and the GRA return stay on a calendar. You see the figures before the deadline, not after it.",
-  },
-  {
-    number: "03",
-    title: "A year that closes",
-    text: "The accounts, the tax computation and the auditor's requests come from the same ledger.",
-  },
+  { title: "Let’s understand your business.", text: "Tell us about your goals, your challenges and the support you need." },
+  { title: "Find the right way forward.", text: "We discuss a practical scope of work and agree the next steps together." },
+  { title: "Build with greater confidence.", text: "Get professional support for your records, compliance and business decisions." },
+];
+const questions = [
+  { question: "What services can you help me with?", answer: "We provide accounting, bookkeeping, taxation, internal audit outsourcing, external audit and business advisory. Explore our service pages for the full scope, or talk to us about the support your business needs." },
+  { question: "Do you work with small businesses and start-ups?", answer: "Yes. We support individuals, entrepreneurs, start-ups, small and medium-sized enterprises, corporate organisations, NGOs and other institutions. We discuss your circumstances and agree the services that fit your needs." },
+  { question: "How do I arrange a consultation?", answer: "Use our consultation request form to share your details, preferred date and topic. Our team will contact you to agree a time. You can also call or send us a message on WhatsApp." },
+  { question: "Where can I find your office?", answer: `Our office is at ${firm.address.street}, ${firm.address.locality}, ${firm.address.country}. Visit our contact page for directions and the firm’s phone numbers.` },
 ];
 
 export default function HomePage() {
-  const featured = getInsights()[0];
-
-  return (
-    <>
-      <section className="bg-midnight text-sand">
-        <div className="mx-auto grid w-full max-w-6xl gap-12 px-5 py-16 md:grid-cols-12 md:py-24">
-          <div className="md:col-span-7">
-            {firm.tagline ? (
-              <p className="font-serif text-sm tracking-[0.18em] text-gold uppercase">{firm.tagline}</p>
-            ) : null}
-            <h1 className="mt-4 max-w-xl font-serif text-4xl leading-[1.12] text-sand md:text-6xl">
-              Accounts, tax and payroll, kept in order.
-            </h1>
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-sand">
-              A Ghanaian practice for businesses that want the monthly books, the GRA filings and the year-end to come from one file.
-            </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Button href="/book">Book a consultation</Button>
-              <Button href="/services" variant="outlineLight">
-                View services
-              </Button>
-            </div>
+  const insights = getInsights().slice(0, 3);
+  return <>
+    <section className="home-hero">
+      <div className="site-container hero-layout">
+        <div className="hero-copy">
+          <p className="hero-eyebrow"><span aria-hidden="true" /> Your partner in financial clarity</p>
+          <h1 className="hero-title">Confidence in<br /><em>every number.</em></h1>
+          <p className="hero-description">Your business deserves a clear financial picture. We bring the accounting, audit, tax and advisory expertise that helps you move forward with confidence.</p>
+          <div className="hero-actions">
+            <Button href="/book">Let’s talk about your business <ArrowUpRight className="size-4" aria-hidden="true" /></Button>
+            <Link href="/services" className="editorial-link">Explore our services <ArrowRight aria-hidden="true" /></Link>
           </div>
-          <aside className="rounded-3xl border border-white/20 p-6 md:col-span-5">
-            <Mark className="size-16" title="Kente weave mark" />
-            <ul className="mt-6 space-y-4">
-              {[
-                ["Books", "Kept current through the year, in cedis."],
-                ["Filings", "VAT, PAYE, SSNIT and the annual return, on the GRA calendar."],
-                ["A manager", "One person responsible for the file, and a written note with the figures."],
-              ].map(([title, text]) => (
-                <li key={title}>
-                  <p className="font-semibold text-gold">{title}</p>
-                  <p className="mt-1 text-sm leading-relaxed text-sand">{text}</p>
-                </li>
-              ))}
-            </ul>
-          </aside>
+          <div className="hero-assurances"><span><Check aria-hidden="true" /> Practical expertise</span><span><Check aria-hidden="true" /> Personal attention</span></div>
         </div>
-      </section>
-
-      <section className="mx-auto w-full max-w-6xl px-5 py-16" aria-labelledby="services-heading">
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-          <div>
-            <p className="text-sm font-semibold tracking-[0.16em] text-clay uppercase">Services</p>
-            <h2 id="services-heading" className="mt-2 font-serif text-3xl text-midnight md:text-4xl">
-              The work on a typical file
-            </h2>
+        <figure className="hero-visual">
+          <div className="hero-photo-frame">
+            <Image src="/images/financial-consultation.webp" alt="Business professionals reviewing financial reports and charts together." width={1200} height={1120} sizes="(max-width: 767px) calc(100vw - 40px), (max-width: 1304px) 44vw, 550px" className="hero-photo" priority />
+            <div className="hero-location"><MapPin aria-hidden="true" /><span>Rooted in {firm.address.country}.<br />Invested in your growth.</span></div>
           </div>
-          <Link href="/services" className="text-sm font-semibold text-clay underline underline-offset-4">
-            All services
-          </Link>
-        </div>
-        <ol className="mt-8 divide-y divide-midnight/10 border-y border-midnight/10">
-          {services.map((service, index) => (
-            <li key={service.slug}>
-              <Link href={`/services/${service.slug}`} className="grid gap-2 py-6 md:grid-cols-12 md:items-baseline">
-                <span className="font-serif text-lg text-clay md:col-span-1">{String(index + 1).padStart(2, "0")}</span>
-                <span className="font-serif text-2xl text-midnight md:col-span-4">{service.title}</span>
-                <span className="text-base leading-relaxed text-muted md:col-span-7">{service.short}</span>
-              </Link>
-            </li>
-          ))}
-        </ol>
-      </section>
+          <figcaption className="hero-photo-caption"><div><span>Beyond the balance sheet</span><p>Your ambition.<br /><em>Our professional concern.</em></p></div><ArrowUpRight aria-hidden="true" /></figcaption>
+          <span className="hero-corner" aria-hidden="true" />
+        </figure>
+      </div>
+    </section>
 
-      <section className="border-y border-midnight/10 bg-white" aria-labelledby="method-heading">
-        <div className="mx-auto w-full max-w-6xl px-5 py-16">
-          <h2 id="method-heading" className="font-serif text-3xl text-midnight md:text-4xl">
-            How an engagement runs
-          </h2>
-          <ol className="mt-8 grid gap-8 md:grid-cols-3">
-            {steps.map((step) => (
-              <li key={step.number}>
-                <p className="font-serif text-3xl text-forest">{step.number}</p>
-                <h3 className="mt-3 font-serif text-2xl text-midnight">{step.title}</h3>
-                <p className="mt-2 text-base leading-relaxed text-muted">{step.text}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
+    <section className="client-strip" aria-label="Who we work with"><div className="site-container client-strip-inner">
+      <p className="eyebrow">Expertise for every<br /> stage of your journey</p>
+      <ul>{clients.map(client => <li key={client}><span aria-hidden="true" />{client}</li>)}</ul>
+    </div></section>
 
-      <section className="mx-auto w-full max-w-6xl px-5 py-16" aria-labelledby="industries-heading">
-        <h2 id="industries-heading" className="font-serif text-3xl text-midnight md:text-4xl">
-          Industries we already know how to file for
-        </h2>
-        <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {industries.map((industry) => (
-            <li key={industry.slug} className="rounded-2xl border border-midnight/10 bg-white p-5">
-              <h3 className="font-serif text-xl text-midnight">{industry.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{industry.summary}</p>
-            </li>
-          ))}
-        </ul>
-        <Link href="/industries" className="mt-6 inline-block text-sm font-semibold text-clay underline underline-offset-4">
-          Read the industry notes
-        </Link>
-      </section>
+    <section className="site-container section-space" aria-labelledby="services-heading">
+      <div className="section-intro"><div><p className="eyebrow">01 / Our expertise</p><h2 id="services-heading" className="section-heading">A solid foundation.<br /><em>A world of possibilities.</em></h2></div>
+        <div className="section-intro-aside"><p>From your everyday records to your next big decision, we’re here to help.</p><Link href="/services" className="editorial-link">Discover our services <ArrowRight aria-hidden="true" /></Link></div>
+      </div>
+      <ServiceCards compact />
+    </section>
 
-      {featured ? (
-        <section className="border-t border-midnight/10 bg-white" aria-labelledby="insight-heading">
-          <div className="mx-auto grid w-full max-w-6xl gap-6 px-5 py-16 md:grid-cols-12 md:items-center">
-            <div className="md:col-span-4">
-              <p className="text-sm font-semibold tracking-[0.16em] text-clay uppercase">Insights</p>
-              <h2 id="insight-heading" className="mt-2 font-serif text-3xl text-midnight">
-                From the notebook
-              </h2>
-            </div>
-            <article className="md:col-span-8">
-              <p className="text-sm text-muted">
-                {formatInsightDate(featured.date)} · {featured.minutes} min read
-              </p>
-              <h3 className="mt-2 font-serif text-2xl text-midnight">
-                <Link href={`/insights/${featured.slug}`} className="hover:text-clay">
-                  {featured.title}
-                </Link>
-              </h3>
-              <p className="mt-3 text-base leading-relaxed text-muted">{featured.description}</p>
-            </article>
-          </div>
-        </section>
-      ) : null}
+    <section className="principles-section" aria-labelledby="principles-heading"><div className="site-container section-space principles-layout">
+      <div><p className="eyebrow">02 / Why choose us</p><h2 id="principles-heading" className="section-heading mt-4">More than numbers.<br /><em>A partner in your progress.</em></h2>
+        <p className="principles-copy">Behind every financial statement is a business, a purpose and people who depend on it. At {firm.name}, we take the time to understand yours.</p>
+        <p className="principles-copy">We combine professional knowledge with practical business understanding to help you meet your obligations, strengthen your operations and plan for what’s next.</p>
+        <Link href="/about" className="editorial-link mt-5">Get to know our firm <ArrowRight aria-hidden="true" /></Link>
+      </div>
+      <div className="principle-list">{principles.map(({ icon: Icon, title, text }) => <div key={title} className="principle-item"><span className="principle-icon"><Icon aria-hidden="true" /></span><div><h3>{title}</h3><p>{text}</p></div></div>)}</div>
+    </div></section>
 
-      <section className="bg-midnight text-sand" aria-labelledby="cta-heading">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 py-16 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h2 id="cta-heading" className="font-serif text-3xl md:text-4xl">
-              Tell us what the file needs.
-            </h2>
-            <p className="mt-3 max-w-xl text-base leading-relaxed text-sand">
-              A consultation request is a note, not a confirmed meeting. We reply to arrange a time.
-            </p>
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Button href="/book">Book a consultation</Button>
-            <Button href="/contact" variant="outlineLight">
-              Write to us
-            </Button>
-          </div>
-        </div>
-      </section>
-    </>
-  );
+    <section className="site-container section-space" aria-labelledby="home-team-heading">
+      <div className="section-intro"><div><p className="eyebrow">03 / Meet your partners</p><h2 id="home-team-heading" className="section-heading">Expertise you can trust.<br /><em>People you can talk to.</em></h2></div><Link href="/about#team" className="editorial-link">Meet our team <ArrowRight aria-hidden="true" /></Link></div>
+      {firm.approval.partnerPublicationConsent && <div className="home-team-grid">{partners.map(partner => <article className="home-partner" key={partner.fullName}>
+        <div className="home-partner-photo">{partner.photo && firm.approval.headshotIdentityConfirmed ? <Image src={partner.photo} alt={partner.fullName} width={360} height={460} sizes="(max-width: 420px) 110px, (max-width: 767px) 150px, 180px" /> : <span className="team-initials">{partner.initials}</span>}</div>
+        <div className="home-partner-copy"><p className="eyebrow">{partner.title}</p><h3>{partner.fullName}</h3><p>{partner.specialisms}</p><Link className="editorial-link" href="/about#team">Meet your partner <ArrowUpRight aria-hidden="true" /></Link></div>
+      </article>)}</div>}
+    </section>
+
+    <section className="process-section" aria-labelledby="process-heading"><div className="site-container section-space">
+      <div className="section-intro"><div><p className="eyebrow">A simple way to get started</p><h2 id="process-heading" className="section-heading">Good advice begins<br /><em>with a conversation.</em></h2></div><Button href="/book">Book a consultation <ArrowUpRight className="size-4" aria-hidden="true" /></Button></div>
+      <ol className="process-grid">{steps.map((step, i) => <li key={step.title}><span className="process-number">0{i + 1}</span><h3>{step.title}</h3><p>{step.text}</p></li>)}</ol>
+    </div></section>
+
+    <section className="site-container section-space" aria-labelledby="insights-heading">
+      <div className="section-intro"><div><p className="eyebrow">04 / Insights & resources</p><h2 id="insights-heading" className="section-heading">A little insight.<br /><em>A better perspective.</em></h2></div><Link href="/insights" className="editorial-link">Explore our insights <ArrowRight aria-hidden="true" /></Link></div>
+      <div className="insight-grid">{insights.map((insight, i) => <article key={insight.slug} className="insight-card home-insight-card">
+        <div className={`insight-cover insight-cover-${i}`} aria-hidden="true"><span>{["THE MONTHLY REVIEW", "YOUR YEAR-END GUIDE", "A CLEARER PICTURE"][i]}</span><span className="insight-cover-type">{["Keep things\nin balance.", "Close well.\nStart strong.", "Small steps.\nSound records."][i]}</span><ArrowUpRight /></div>
+        <div className="insight-copy"><span className="eyebrow text-muted">{formatInsightDate(insight.date)} · {insight.minutes} min read</span><h3><Link href={`/insights/${insight.slug}`}>{insight.title}</Link></h3><p>{insight.description}</p><Link href={`/insights/${insight.slug}`} className="editorial-link mt-3">Read the insight <ArrowRight aria-hidden="true" /></Link></div>
+      </article>)}</div>
+      <Link href="/tax-calendar" className="tax-calendar-link"><span>Planning your next deadline? <strong>Explore our Ghana tax calendar.</strong></span><ArrowUpRight aria-hidden="true" /></Link>
+    </section>
+
+    <section className="property-section" aria-labelledby="property-heading"><div className="site-container property-inner">
+      <div className="property-symbol" aria-hidden="true"><Building2 strokeWidth={1} /></div><div><p className="eyebrow">Beyond financial services</p><h2 id="property-heading" className="section-heading">Your next investment.<br /><em>A new opportunity.</em></h2><p>Explore residential, commercial and investment property opportunities, with support for your acquisition journey.</p></div><Link href="/properties" className="editorial-link">Explore property opportunities <ArrowUpRight aria-hidden="true" /></Link>
+    </div></section>
+
+    <section className="site-container section-space faq-layout" aria-labelledby="faq-heading">
+      <div><p className="eyebrow">A little more clarity</p><h2 id="faq-heading" className="section-heading mt-4">A few questions,<br /><em>answered.</em></h2><p className="faq-intro">Have something else on your mind?<br />We’re just a conversation away.</p><a href={whatsappUrl} className="editorial-link" target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden="true" /> Chat with us on WhatsApp <ArrowUpRight aria-hidden="true" /></a></div>
+      <div className="faq-list">{questions.map(item => <details key={item.question}><summary>{item.question}<Plus aria-hidden="true" /></summary><p>{item.answer}</p></details>)}</div>
+    </section>
+    <ConsultationCta />
+  </>;
 }

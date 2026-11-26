@@ -6,7 +6,7 @@ Accepted for the Phase 1 skeleton.
 
 ## Context
 
-The practice needs a public website first, and a client portal later. The portal will talk to client accounting systems through official OAuth APIs. The firm name and contact details are still placeholders and must be editable in one file.
+The practice needs a public website first, and a client portal later. The portal will talk to client accounting systems through official OAuth APIs. The firm name and contact details live only in `apps/web/config/firm.ts`. The public site URL in that file is still an example origin until the real domain is set.
 
 ## Decision
 
@@ -24,3 +24,5 @@ The practice needs a public website first, and a client portal later. The portal
 - Lighthouse and a public securityheaders.com grade need an HTTPS deployment. The header set is what that grade expects: HSTS with preload, nosniff, frame denial, referrer policy, permissions policy, and a strict CSP.
 - The API must not be exposed as the browser's origin. The Next.js server is the BFF. Set `BFF_SHARED_SECRET` before trusting `X-Forwarded-For`.
 - Clearing or changing the tagline is a one-line edit. Remove it if the firm is not ICAG-registered.
+
+Deployment steps for this phase and the later ones are in [docs/DEPLOYMENT.md](../DEPLOYMENT.md).

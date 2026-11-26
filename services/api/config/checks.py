@@ -1,9 +1,13 @@
 """Production configuration checks. Kept pure so tests can call them without reloading Django."""
 
+from collections.abc import Mapping
+
+from config.mail import assert_production_email
+
 TURNSTILE_TEST_SECRET = "1x0000000000000000000000000000000AA"
 
 
-def assert_production_settings(env: dict[str, str]) -> None:
+def assert_production_settings(env: Mapping[str, str]) -> None:
     secret_key = env.get("DJANGO_SECRET_KEY", "").strip()
     if len(secret_key) < 32:
         raise RuntimeError("Set DJANGO_SECRET_KEY to a long random value in production.")
@@ -17,3 +21,4 @@ def assert_production_settings(env: dict[str, str]) -> None:
     admin_url = env.get("ADMIN_URL", "manage-internal/").strip("/")
     if admin_url == "admin":
         raise RuntimeError("ADMIN_URL must not be the default admin path.")
+    assert_production_email(env)

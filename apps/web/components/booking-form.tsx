@@ -9,16 +9,18 @@ import { SelectField, TextAreaField, TextField } from "@/components/ui/field";
 import { TurnstileWidget } from "@/components/turnstile-widget";
 
 const topics = [
-  { value: "accounting", label: "Accounting and bookkeeping" },
+  { value: "accounting", label: "Accounting" },
+  { value: "bookkeeping", label: "Bookkeeping" },
   { value: "final-accounts", label: "Final accounts" },
   { value: "tax", label: "Tax and VAT" },
   { value: "payroll", label: "Payroll, PAYE and SSNIT" },
-  { value: "audit", label: "Audit support" },
+  { value: "audit", label: "External audit" },
+  { value: "internal-audit", label: "Internal audit outsourcing" },
   { value: "advisory", label: "Advisory" },
   { value: "other", label: "Something else" },
 ];
 
-export function BookingForm({ nonce, minDate, maxDate }: { nonce: string; minDate: string; maxDate: string }) {
+export function BookingForm({ nonce, minDate, maxDate, initialTopic = "" }: { nonce: string; minDate: string; maxDate: string; initialTopic?: string }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [pending, setPending] = useState(false);
@@ -115,7 +117,7 @@ export function BookingForm({ nonce, minDate, maxDate }: { nonce: string; minDat
         <option value="in-person">In person, at the office</option>
         <option value="video">Video call</option>
       </SelectField>
-      <SelectField label="Topic" name="topic" required defaultValue="" error={errors.topic}>
+      <SelectField label="Topic" name="topic" required defaultValue={initialTopic} error={errors.topic}>
         <option value="" disabled>
           Choose one
         </option>

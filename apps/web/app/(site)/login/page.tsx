@@ -44,7 +44,7 @@ export default function LoginPage() {
             Write to the practice or request a consultation. If you already have a manager, use the address on your engagement letter.
           </p>
           <div className="mt-6 flex flex-col gap-3">
-            <Button href="/contact">Contact</Button>
+            <Button href="/contact" variant="secondary">Contact</Button>
             <Link href="/book" className="inline-flex min-h-11 items-center justify-center rounded-full border border-sand/70 px-5 text-sm font-semibold text-sand">
               Book a consultation
             </Link>
