@@ -11,9 +11,10 @@
     "start": "npm run start --workspace @accounts/web",
     "lint": "npm run lint --workspace @accounts/web",
     "typecheck": "npm run typecheck --workspace @accounts/web",
-    "test": "npm run test --workspace @accounts/web",
+    "test": "npm run check:lockfile && npm run test --workspace @accounts/web",
     "test:e2e": "npm run test:e2e --workspace @accounts/web",
     "check:firm": "node scripts/check-firm-literals.mjs",
+    "check:lockfile": "node scripts/check-native-lockfile.mjs",
     "brand:export": "node scripts/export-brand.mjs",
     "brand:capture": "node scripts/capture-brand.mjs"
   },
