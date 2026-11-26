@@ -37,7 +37,7 @@ Out of scope for now: client ledgers, OAuth tokens, uploaded files, staff passwo
 
 ## Residual risk
 
-- The free Render service sleeps and its free Postgres expires. Do not put real client data there.
+- The free Render web service sleeps after idle time. Do not treat a sleeping preview as production. Postgres is Neon, not Render Postgres. The free tier's point-in-time history is 6 hours, so that window is not a backup. Production needs the scheduled dump in the deployment guide. Do not put client ledgers on the free Neon project, and do not point a preview at the production branch.
 - Turnstile test keys pass every challenge. Production settings refuse the test secret; the web build must still be given a real site key or it will keep the public test key.
 - Rate limiting counts rows in Postgres. Two workers can admit one extra request at the boundary. That is acceptable for this limit.
 - IP addresses are stored only as a hash with the Django secret. Rotating the secret changes the hash and resets the limit.

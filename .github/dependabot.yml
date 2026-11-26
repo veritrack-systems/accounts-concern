@@ -4,10 +4,26 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      # Majors stay open on purpose and should not be reopened:
+      # TypeScript 7 (Next.js 15 stays on TypeScript 5), ESLint 10
+      # (eslint-config-next 15 needs ESLint 9), @types/node 26 (runtime is Node 22).
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: "/services/api"
     schedule:
       interval: weekly
+    ignore:
+      # Django 6 and gunicorn 27 are untested major server bumps.
+      - dependency-name: "Django"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "gunicorn"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
