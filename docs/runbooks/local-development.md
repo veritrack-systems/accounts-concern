@@ -32,11 +32,13 @@ Turnstile uses Cloudflare's always-pass test widget unless `NEXT_PUBLIC_TURNSTIL
 
 ## Postgres
 
+Local development uses sqlite, or Postgres from Docker. Production Postgres is Neon. This runbook does not create a Neon project, and it does not use Render Postgres.
+
 ```bash
 docker compose -f infra/docker-compose.dev.yml up -d
 ```
 
-Set `DATABASE_URL` from the commented example in `.env.example`, then run `manage.py migrate` again. sqlite remains the default when `DATABASE_URL` is empty.
+Set `DATABASE_URL` from the commented local example in `.env.example`, then run `manage.py migrate` again. sqlite remains the default when `DATABASE_URL` is empty. Do not paste a Neon URL into the local `.env` unless you are deliberately using a personal Neon branch that holds no real enquiries. The local compose password is not a production secret.
 
 ## Useful commands
 
