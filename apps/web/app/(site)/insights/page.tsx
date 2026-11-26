@@ -15,8 +15,8 @@ export default function InsightsPage() {
     <>
       <PageHeader
         eyebrow="Insights"
-        title="Notes from the working papers."
-        lede="Short explanations of the ordinary GRA calendar. They are general information, written so a director can see what a month involves."
+        title="Clear guidance. Better perspective."
+        lede="Practical notes on financial reporting, tax and payroll in Ghana, to help you understand the questions that matter to your business."
       />
       <div className="mx-auto w-full max-w-6xl px-5 py-14">
         <ul className="divide-y divide-midnight/10 border-y border-midnight/10">
