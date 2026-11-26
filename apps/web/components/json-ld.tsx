@@ -1,5 +1,5 @@
-import { firm } from "@/config/firm";
-import { siteUrl } from "@/lib/site";
+import { firm, contactLines } from "@/config/firm";
+import { postOfficeBoxNumber, siteUrl } from "@/lib/site";
 
 export function FirmJsonLd({ nonce }: { nonce: string }) {
   const origin = siteUrl();
@@ -7,21 +7,23 @@ export function FirmJsonLd({ nonce }: { nonce: string }) {
     "@context": "https://schema.org",
     "@type": ["AccountingService", "LocalBusiness"],
     name: firm.name,
-    description: "Accounting, tax, payroll and advisory practice in Ghana.",
+    description: "Accounting, bookkeeping, taxation, audit and business advisory in Ghana.",
     url: origin,
     email: firm.email,
     telephone: firm.phoneE164,
+    contactPoint: contactLines.map(line => ({
+      "@type": "ContactPoint", telephone: line.phoneE164, contactType: "customer service",
+    })),
     image: `${origin}/opengraph-image`,
     address: {
       "@type": "PostalAddress",
       streetAddress: firm.address.street,
       addressLocality: firm.address.locality,
       addressRegion: firm.address.region,
-      postalCode: firm.address.postalCode,
+      postOfficeBoxNumber: postOfficeBoxNumber(firm.address.postalAddress),
       addressCountry: firm.address.countryCode,
     },
     areaServed: { "@type": "Country", name: firm.address.country },
-    openingHours: firm.openingHours,
     currenciesAccepted: "GHS",
   };
 

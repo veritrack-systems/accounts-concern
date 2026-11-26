@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accraToday, bookingSchema, contactSchema, latestBookingDate } from "@/lib/schemas";
+import { accraToday, bookingSchema, contactSchema, fieldErrors, latestBookingDate } from "@/lib/schemas";
 
 const contact = {
   name: "Test Sender",
@@ -17,10 +17,16 @@ describe("contact schema", () => {
   });
 
   it("rejects a short message, a bad email, and missing consent", () => {
-    expect(contactSchema.safeParse({ ...contact, message: "Too short" }).success).toBe(false);
-    expect(contactSchema.safeParse({ ...contact, email: "not-an-email" }).success).toBe(false);
-    expect(contactSchema.safeParse({ ...contact, consent: false }).success).toBe(false);
-    expect(contactSchema.safeParse({ ...contact, turnstileToken: "" }).success).toBe(false);
+    const short = contactSchema.safeParse({ ...contact, message: "Too short" });
+    const email = contactSchema.safeParse({ ...contact, email: "not-an-email" });
+    const consent = contactSchema.safeParse({ ...contact, consent: false });
+    const token = contactSchema.safeParse({ ...contact, turnstileToken: "" });
+    expect(short.success).toBe(false);
+    expect(email.success).toBe(false);
+    expect(consent.success).toBe(false);
+    expect(token.success).toBe(false);
+    if (!email.success) expect(fieldErrors(email.error).email).toBe("Enter a valid email address.");
+    if (!consent.success) expect(fieldErrors(consent.error).consent).toBe("Consent is required.");
   });
 });
 
