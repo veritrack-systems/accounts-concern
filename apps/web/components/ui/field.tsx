@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 const control =
-  "mt-2 w-full rounded-md border border-midnight/20 bg-white px-3 py-3 text-base text-midnight shadow-none outline-none placeholder:text-muted/70 focus-visible:border-midnight";
+  "mt-2 w-full rounded-md border border-midnight/20 bg-white px-3 py-3 text-base text-midnight shadow-none outline-none placeholder:text-muted focus-visible:border-midnight";
 
 type FieldProps = {
   label: string;
