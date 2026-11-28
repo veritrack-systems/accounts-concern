@@ -74,6 +74,11 @@ cd services/api && .venv/bin/ruff check . && .venv/bin/pytest
 
 `npm test` includes the firm-literal scan. Playwright smoke tests need a production build first (`npm run build`) and Chromium (`npx playwright install chromium`).
 
+## Tax rules
+
+Run Django migrations, then open **Tax → Tax rules** in the Django admin. Seeded VAT and levy records are inactive. Verify the rate, basis and effective dates with the Ghana Revenue Authority before activating a rule.
+The public tax calendar reads active, currently effective rules from the API.
+
 ## Deployment
 
 The public site is live at https://www.acconcern.com. `NEXT_PUBLIC_SITE_URL` on Vercel must be `https://www.acconcern.com` (no trailing slash).

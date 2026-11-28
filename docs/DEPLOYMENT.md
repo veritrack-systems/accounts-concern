@@ -15,12 +15,12 @@ Firm name, tagline, and contact details are edited only in `apps/web/config/firm
 Phase 1 is the only phase with behaviour to deploy:
 
 - `apps/web` — Next.js 15 public site, including contact and consultation forms.
-- `services/api` — Django 5 enquiry API (`/health/`, `POST /api/contact/`, `POST /api/bookings/`), Django admin, and empty apps reserved for later phases.
+- `services/api` — Django 5 enquiry API (`/health/`, `POST /api/contact/`, `POST /api/bookings/`), Django admin, editable tax rules, and empty apps reserved for later phases.
 - `packages/brand` — colour and type tokens the site imports.
 - `infra/render.yaml` — a free-tier Render blueprint for the API service. It does not create a database. Postgres is Neon, and `DATABASE_URL` is set by hand.
 - `infra/vercel.json` — a blueprint of install commands and static security headers. Vercel does not load it from `infra/`. The live headers come from `apps/web/middleware.ts` and `apps/web/next.config.ts`.
 
-`QuickBooksConnector`, `XeroConnector`, and `CsvConnector` raise `NotImplementedError`. There is no Sage package yet. The host allow-list for QuickBooks, Xero, and Sage is already in `services/api/integrations/base.py`. Accounts, clients, documents, messaging, tax, audit, and tasks are installed Django apps with no models. There is no Sentry SDK, no object-storage client, no Fernet field encryption, no MFA, no row-level security policy, no job runner, and no AI client.
+`QuickBooksConnector`, `XeroConnector`, and `CsvConnector` raise `NotImplementedError`. There is no Sage package yet. The host allow-list for QuickBooks, Xero, and Sage is already in `services/api/integrations/base.py`. Accounts, clients, documents, messaging, audit, and tasks are installed Django apps with no models. There is no Sentry SDK, no object-storage client, no Fernet field encryption, no MFA, no row-level security policy, no job runner, and no AI client.
 
 Later phases below say what to deploy **after that phase is merged**. Do not point a production domain at a feature the code does not have.
 
@@ -65,7 +65,7 @@ Use a separate value for `DJANGO_SECRET_KEY` and for `BFF_SHARED_SECRET`.
 - The public pages: home, about, services, industries, insights, property opportunities, tax calendar, contact, book a consultation, privacy, terms, cookies, and the client-login placeholder.
 - The Next.js routes `POST /api/contact/` and `POST /api/bookings/`, which proxy to Django.
 - The Django service: health check, enquiry storage, rate limit, Turnstile check, and notification email addressed to the mailbox in `firm.ts`.
-- Django admin at the non-default path in `ADMIN_URL`, for reading enquiries. The login page on the site does not accept a password.
+- Django admin at the non-default path in `ADMIN_URL`, for reading enquiries and maintaining tax rules. The login page on the site does not accept a password.
 
 The contact form and the consultation form both need the API. A site-only deploy leaves those forms returning an unavailable message.
 
@@ -236,6 +236,13 @@ Names match `.env.example`. "Read today" means the current process will use the 
 
 Do not put `DJANGO_SECRET_KEY`, `DATABASE_URL`, or `TURNSTILE_SECRET_KEY` on Vercel.
 
+### Tax rule verification
+
+After migrations run, open **Tax → Tax rules** in Django admin. The four seed records are inactive.
+Check VAT, NHIL, GETFund and the COVID-19 levy against current GRA guidance. Verify each rate, basis and effective dates before enabling a rule.
+Enter rates as percentage points. For changes, add a dated row with the same code and close the previous date range.
+The public calendar reads `/api/tax-rules/`, which returns the latest active, currently effective rule per supported code.
+
 ### Security checks before go-live
 
 Run these against the **https** production host, not against `next dev`.
@@ -321,7 +328,7 @@ After those changes exist:
 - **2c.** Documents in Cloudflare R2, signed download URLs, folders, versions, type and size checks, a malware-scan hook.
 - **2d.** Message threads. Notification email with no document contents and no financial figures.
 - **2e.** Staff tasks and appointment requests in `Africa/Accra`, with `.ics` invites.
-- **2f.** Append-only audit log, a Partner-only audit export, TaxRule editing (rates only; calculations wait for Phase 4), and the staff dashboard.
+- **2f.** Append-only audit log, a Partner-only audit export, and the staff dashboard. Tax rule editing is available in the Phase 1 Django admin.
 - The client dashboard, including an empty "Connect your accounting software" state that stays inert until Phase 3.
 
 The same Vercel project and the same Render service are updated. Do not create a second production project.
@@ -600,7 +607,7 @@ After the phase is merged:
 - Trial-balance import and account mapping (this reuses the Phase 3 CSV path).
 - Year-end journals and working papers.
 - Final accounts PDF. The plan names WeasyPrint. There is no Dockerfile and no WeasyPrint dependency today. Render's native Python image will not have Cairo and Pango until a build installs them. Prove that on the **dev** service before production.
-- Computations for CIT, VAT, NHIL, GETFund, PAYE, SSNIT, and WHT from `TaxRule` rows. Rates are admin-edited and effective-dated. The plan's seed values (VAT 15%, NHIL 2.5%, GETFund 2.5%, COVID-19 levy status to be confirmed, PAYE bands, SSNIT 5.5% / 13%, withholding by payment type, CIT 25% plus sector rates) are a starting point the firm must verify. Nothing is hard-coded.
+- Computations for CIT, VAT, NHIL, GETFund, PAYE, SSNIT, and WHT from `TaxRule` rows. Rates are admin-edited and effective-dated. Verify rates, bands and effective dates with the relevant authorities before configuring calculations.
 - Management accounts and KPIs from the cached reports.
 - Engagement letters with a signature step. No vendor is chosen. An in-app signature is $0. A DocuSign-style vendor is a new approval and is not assumed here.
 - Deadline reminders by email, with no figures in the mail, via the scheduler introduced in Phase 3.
