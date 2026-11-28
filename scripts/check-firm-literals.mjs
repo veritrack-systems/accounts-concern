@@ -27,7 +27,7 @@ const SKIP_DIRS = new Set([
   ".turbo",
 ]);
 
-const SKIP_FILES = new Set(["package-lock.json", ".env", ".env.local"]);
+const SKIP_FILES = new Set(["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "uv.lock", ".env", ".env.local"]);
 
 const KEYS = ["name", "tagline", "email", "phone", "phoneE164", "url", "street", "postalAddress"];
 
@@ -58,6 +58,28 @@ function isEnvLocal(name) {
   return name === ".env" || name === ".env.local" || (name.startsWith(".env.") && name.endsWith(".local"));
 }
 
+/** @param {string} root */
+function* textFiles(root, maxBytes = Infinity) {
+  function* walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (SKIP_DIRS.has(entry.name) || isEnvLocal(entry.name) || SKIP_FILES.has(entry.name)) {
+        continue;
+      }
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        yield* walk(full);
+      } else if (entry.isFile() && fs.statSync(full).size <= maxBytes) {
+        const buffer = fs.readFileSync(full);
+        if (!buffer.includes(0)) {
+          yield { file: path.relative(root, full), text: buffer.toString("utf8") };
+        }
+      }
+    }
+  }
+
+  yield* walk(root);
+}
+
 /**
  * @param {string} root
  * @param {Record<string, string>} literals
@@ -67,35 +89,23 @@ function isEnvLocal(name) {
 export function scanTree(root, literals, allowRelative = FIRM_RELATIVE) {
   const needles = [...new Set(Object.values(literals))].map((value) => value.toLowerCase());
   const hits = [];
-
-  function walk(dir) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (SKIP_DIRS.has(entry.name) || isEnvLocal(entry.name) || SKIP_FILES.has(entry.name)) {
-        continue;
-      }
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      const relative = path.relative(root, full);
-      if (relative === allowRelative) continue;
-      const stat = fs.statSync(full);
-      if (stat.size > 1_000_000) continue;
-      const buffer = fs.readFileSync(full);
-      if (buffer.includes(0)) continue;
-      const text = buffer.toString("utf8").toLowerCase();
-      for (const needle of needles) {
-        if (text.includes(needle)) {
-          hits.push({ file: relative.split(path.sep).join("/"), needle });
-          break;
-        }
-      }
-    }
+  for (const { file, text } of textFiles(root, 1_000_000)) {
+    if (file === allowRelative) continue;
+    const lower = text.toLowerCase();
+    const needle = needles.find((value) => lower.includes(value));
+    if (needle) hits.push({ file: file.split(path.sep).join("/"), needle });
   }
+  return hits;
+}
 
-  walk(root);
+/** @param {string} [root] */
+export function findExampleDomains(root = repoRoot) {
+  // Match a reserved top-level domain without matching dot-prefixed env template names.
+  const domain = /(?<![\w.\\-])(?:[a-z0-9-]+\.)+example(?![\w-]|\.[a-z0-9-])/i;
+  const hits = [];
+  for (const { file, text } of textFiles(root)) {
+    if (domain.test(text)) hits.push(file.split(path.sep).join("/"));
+  }
   return hits;
 }
 

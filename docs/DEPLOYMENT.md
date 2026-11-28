@@ -46,7 +46,7 @@ The production line for Phases 1–3 is about **$28 / month** if the site is on 
 4. Secrets are generated on the operator's machine, stored in the host's secret UI and a password manager, and never committed. `.env` stays gitignored.
 5. The browser talks to Next.js only. `API_URL` is server-side. Do not create a `NEXT_PUBLIC_` alias for it.
 6. Leave `infra/render.yaml` on `plan: free` until a reviewed change is approved. A Blueprint sync applies the file and can start billing if the plans are raised there.
-7. The public name, address, phones, and partner details in `firm.ts` are the real firm identity. The site is live at https://www.acconcern.com. `NEXT_PUBLIC_SITE_URL` must be `https://www.acconcern.com` (no trailing slash). `firm.url` is still an example origin and is used only when that variable is empty, so production must set it. Do not copy the firm details into any other file. CI rejects copies.
+7. The public name, address, phones, and partner details in `firm.ts` are the real firm identity. The live origin is set in `firm.url`. Keep any production `NEXT_PUBLIC_SITE_URL` override aligned with it, with no trailing slash. Do not copy the firm details into any other file. CI rejects copies.
 
 Generate secrets with:
 
@@ -67,7 +67,7 @@ Use a separate value for `DJANGO_SECRET_KEY` and for `BFF_SHARED_SECRET`.
 - The Django service: health check, enquiry storage, rate limit, Turnstile check, and notification email addressed to the mailbox in `firm.ts`.
 - Django admin at the non-default path in `ADMIN_URL`, for reading enquiries. The login page on the site does not accept a password.
 
-The contact form and the consultation form both need the API. A site-only deploy leaves those forms returning an unavailable message.
+The contact form and the consultation form both need the API. If the API cannot be reached, both forms explain the failure and show an email link.
 
 ### Prerequisites
 
@@ -93,7 +93,7 @@ The contact form and the consultation form both need the API. A site-only deploy
    `infra/vercel.json` records the same commands without the `cd` (`npm ci` and `npm run build --workspace @accounts/web`). Use that form only if the install working directory is the repository root. Do not copy that file onto the app to "add CSP". It has no content-security policy. The nonce policy is set per request in `apps/web/middleware.ts`. A static CSP header would drop the nonce.
 6. Add the environment variables in the Phase 1 table below to **Production**. For **Preview**, use the dev API and a Turnstile widget that allows `*.vercel.app`, not the production secret set.
 7. Deploy and open the `*.vercel.app` URL. Confirm a page renders and the response includes the headers in the security checklist.
-8. The site is live at https://www.acconcern.com. `NEXT_PUBLIC_SITE_URL` must be `https://www.acconcern.com`, with no trailing slash. Redirect the apex to `www` if it is not already. `NEXT_PUBLIC_*` values are baked in at build time, so changing the variable requires a redeploy. If the domain records ever need to be recreated, Vercel shows them. Use the host people already use.
+8. Use the live origin in `firm.url` for any production `NEXT_PUBLIC_SITE_URL` override, with no trailing slash. Redirect the apex to `www` if it is not already. `NEXT_PUBLIC_*` values are baked in at build time, so changing the variable requires a redeploy. If the domain records ever need to be recreated, Vercel shows them. Use the host people already use.
 
 **Hobby and Pro.** Hobby is $0 and is acceptable for a personal technical preview. It is the wrong plan for the firm's public site. Pro is $20 / month for one deploying seat and includes $20 of usage credit; extra deploying seats are $20 each; usage past the credit is billed. A brochure site should stay inside the credit. Viewer seats are free. Budget for Pro before the commercial launch, as a separate approval from creating the project.
 
@@ -163,9 +163,9 @@ The API process reads `apps/web/config/firm.ts` from the git checkout (`services
 
 **Domain and Cloudflare DNS / WAF.**
 
-The site is already live at https://www.acconcern.com. Use the steps below to repair DNS, not to register a second name. Registering any other domain still needs approval.
+The site is already live at the origin in `firm.url`. Use the steps below to repair DNS, not to register a second name. Registering any other domain still needs approval.
 
-1. Register a domain only after approval. Start at the registrar's published price. The live host is `www.acconcern.com`.
+1. Register a domain only after approval. Start at the registrar's published price. Use the host in `firm.url`.
 2. Create a free Cloudflare account and add the domain. Use the free plan. Do not buy Cloudflare Pro unless an attack shows the free WAF is not enough; that is a new approval.
 3. Set the apex and `www` to the records Vercel displays. Proxied (orange-cloud) is appropriate. SSL/TLS mode: **Full (strict)**.
 4. Leave the Render hostname off the marketing site. The API does not need a public vanity name for Phase 1. If you add one later, proxy it only after the origin certificate is valid, and add the name to `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`.
@@ -198,13 +198,13 @@ Either provider is enough at this volume. Pick one:
 
 ### Environment variables
 
-Names match `.env.example`. "Read today" means the current process will use the value. Generate secrets with the command at the top of this guide.
+Use [the web template](../apps/web/.env.example) and [the API template](../services/api/.env.example) as operator checklists. "Read today" means the current process will use the value. Generate secrets with the command at the top of this guide.
 
 **Vercel**
 
 | Variable | Value | Read today |
 |---|---|---|
-| `NEXT_PUBLIC_SITE_URL` | `https://www.acconcern.com`, no trailing slash. The site is live on that host. Canonical URLs, the sitemap, and Open Graph use it, and fall back to the example origin in `firm.ts` if it is empty. | Yes. Baked in at build. |
+| `NEXT_PUBLIC_SITE_URL` | Optional override for canonical URLs, the sitemap, robots, JSON-LD and Open Graph. In production use the origin in `firm.url`, with no trailing slash. | Yes. Baked in at build. |
 | `API_URL` | Render origin, no trailing slash. | Yes. Server only. |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Real Turnstile site key. | Yes. Baked in at build. The test site key is a public demo key. |
 | `BFF_SHARED_SECRET` | Shared with Render. | Yes. Without it, Django does not trust the visitor IP forwarded by Next.js, and the rate limit buckets the Render-side address instead. |
@@ -275,7 +275,7 @@ Production will not boot until `EMAIL_HOST` and the related SMTP variables are s
 - [ ] `/sitemap.xml` and `/robots.txt` use `NEXT_PUBLIC_SITE_URL`.
 - [ ] `/login` has no password field and does not post credentials.
 - [ ] Response headers match the security checklist, including a nonce CSP.
-- [ ] A real contact submission arrives at the `firm.ts` mailbox. The from-address is `DEFAULT_FROM_EMAIL`. Reply-To is the visitor.
+- [ ] Use the smoke test below to submit a contact enquiry and consultation request. Check both messages arrive at the `firm.ts` mailbox. The from-address is `DEFAULT_FROM_EMAIL`. Reply-To is the visitor.
 - [ ] A consultation request arrives the same way.
 - [ ] A submission with the honeypot filled does not arrive.
 - [ ] A submission with a bad Turnstile token does not arrive and shows the security-check error.
@@ -283,6 +283,16 @@ Production will not boot until `EMAIL_HOST` and the related SMTP variables are s
 - [ ] `GET https://<render-host>/health/` reports `"database":"ok"`.
 - [ ] The Django admin loads at `/manage-internal/` over HTTPS, and `/admin/` does not.
 - [ ] CI on the deployed commit is green, including the firm-literal scan.
+
+### Post-deployment smoke test
+
+From the repository root, run `npm ci` and `npx playwright install chromium` once. Use the deployed site and Django API origins, and an email address you control.
+
+```bash
+SMOKE_EMAIL='your-inbox@checks.invalid' node scripts/smoke-phase1.mjs 'https://<site-host>' 'https://<api-host>'
+```
+
+You can also set `SMOKE_SITE_URL` and `SMOKE_API_URL` in place of the arguments. The script fills each form in a browser. Complete Turnstile and click Submit when prompted for each form. The run creates two test enquiries and sends two notifications. It checks that both submissions return HTTP 201 and that the API reports `"database":"ok"`. Each check prints PASS or FAIL. Any failure produces a non-zero exit status. Confirm both messages arrived in the practice inbox.
 
 ### Rollback
 

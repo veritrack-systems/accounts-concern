@@ -54,7 +54,7 @@ def test_production_settings_reject_placeholder_secrets():
             {
                 "DJANGO_SECRET_KEY": "x" * 40,
                 "ALLOWED_HOSTS": "example.com",
-                "DATABASE_URL": "postgres://db.example/app",
+                "DATABASE_URL": "postgres://db.invalid/app",
                 "TURNSTILE_SECRET_KEY": TURNSTILE_TEST_SECRET,
             }
         )
@@ -62,10 +62,10 @@ def test_production_settings_reject_placeholder_secrets():
         {
             "DJANGO_SECRET_KEY": "x" * 40,
             "ALLOWED_HOSTS": "example.com",
-            "DATABASE_URL": "postgres://db.example/app",
+            "DATABASE_URL": "postgres://db.invalid/app",
             "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
             "ADMIN_URL": "manage-internal/",
-            "EMAIL_HOST": "smtp.example.com",
+            "EMAIL_HOST": "smtp.invalid",
             "EMAIL_PORT": "587",
             "EMAIL_HOST_USER": "apikey",
             "EMAIL_HOST_PASSWORD": "secret-value",

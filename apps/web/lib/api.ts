@@ -6,30 +6,49 @@ export type ApiFailure = {
   errors?: Record<string, string[]>;
 };
 
+const unavailableMessage =
+  "We couldn’t confirm that your form was received. Please try again in a few minutes.";
+
 export class ApiError extends Error {
   status: number;
   detail: string;
+  unavailable: boolean;
   fields: Record<string, string>;
 
   constructor(status: number, body: ApiFailure | null) {
-    const detail = body?.detail || "Something went wrong. Please try again.";
+    const unavailable = status === 0 || status >= 500;
+    const detail = unavailable
+      ? unavailableMessage
+      : body?.detail || "Something went wrong. Please try again.";
     super(detail);
     this.status = status;
     this.detail = detail;
+    this.unavailable = unavailable;
     this.fields = {};
-    for (const [key, messages] of Object.entries(body?.errors ?? {})) {
+    for (const [key, messages] of Object.entries(unavailable ? {} : body?.errors ?? {})) {
       if (messages[0]) this.fields[key] = messages[0];
     }
   }
 }
 
 async function postJson<T>(path: string, payload: T): Promise<ApiSuccess> {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const body = (await response.json().catch(() => null)) as ApiSuccess | ApiFailure | null;
+  let response: Response;
+  let body: ApiSuccess | ApiFailure | null;
+  try {
+    const signal = AbortSignal.timeout(12_000);
+    response = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    body = await response.json().catch((error: unknown) => {
+      if (signal.aborted) throw error;
+      return null;
+    });
+  } catch {
+    throw new ApiError(0, null);
+  }
   if (!response.ok || !body || body.status !== "accepted") {
     throw new ApiError(response.status, body && "status" in body && body.status === "error" ? body : null);
   }

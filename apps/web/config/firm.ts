@@ -8,7 +8,7 @@ export const firm = {
   phoneE164: "+233244857227",
   secondaryPhone: "+233 (0)598 188 799",
   secondaryPhoneE164: "+233598188799",
-  url: "https://www.accounts-concern.example",
+  url: "https://www.acconcern.com",
   address: {
     street: "Nyamekye Junction, off George Walker Bush Highway, near Hotel De Kofcee",
     postalAddress: "P.O. Box ML 97, Mallam, Accra, Ghana",

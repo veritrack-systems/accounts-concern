@@ -87,7 +87,7 @@ print(json.dumps({
             "DATABASE_URL": POOLED,
             "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
             "ADMIN_URL": "manage-internal/",
-            "EMAIL_HOST": "smtp.example.com",
+            "EMAIL_HOST": "smtp.invalid",
             "EMAIL_PORT": "587",
             "EMAIL_HOST_USER": "apikey",
             "EMAIL_HOST_PASSWORD": "secret-value",

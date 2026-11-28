@@ -100,7 +100,7 @@ def test_contact_rejects_invalid_payload(client, pass_turnstile):
 def test_honeypot_is_accepted_without_email(client, pass_turnstile):
     response = client.post(
         "/api/contact/",
-        contact_payload(companyWebsite="https://spam.example"),
+        contact_payload(companyWebsite="https://spam.invalid"),
         content_type="application/json",
     )
     assert response.status_code == 200

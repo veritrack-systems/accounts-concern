@@ -22,4 +22,4 @@ def test_provider_hosts_are_allow_listed():
         "quickbooks.api.intuit.com"
     )
     with pytest.raises(ConnectorError):
-        assert_allowed_host("https://evil.example/v3/company", "qbo")
+        assert_allowed_host("https://untrusted.invalid/v3/company", "qbo")

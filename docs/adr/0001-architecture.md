@@ -6,7 +6,7 @@ Accepted for the Phase 1 skeleton.
 
 ## Context
 
-The practice needs a public website first, and a client portal later. The portal will talk to client accounting systems through official OAuth APIs. The firm name and contact details live only in `apps/web/config/firm.ts`. The public site is live at https://www.acconcern.com. `firm.url` is still an example origin used only when `NEXT_PUBLIC_SITE_URL` is empty. Production must set `NEXT_PUBLIC_SITE_URL` to `https://www.acconcern.com`.
+The practice needs a public website first, and a client portal later. The portal will talk to client accounting systems through official OAuth APIs. The firm name and contact details live only in `apps/web/config/firm.ts`. The public site defaults to the canonical origin in `firm.url`. Keep any production `NEXT_PUBLIC_SITE_URL` override aligned with it.
 
 ## Decision
 
