@@ -5,6 +5,11 @@ import { allPaths } from "./paths";
 
 const paths = allPaths();
 
+test.beforeEach(async ({ page }) => {
+  // Rendering and link checks run independently of the form security provider.
+  await page.route("https://challenges.cloudflare.com/**", (route) => route.abort());
+});
+
 for (const path of paths) {
   test(`renders ${path}`, async ({ page, request }) => {
     const response = await page.goto(path);
@@ -69,7 +74,7 @@ test("the property gallery offers keyboard-accessible enquiry links", async ({ p
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(listing ? `/contact?property=${encodeURIComponent(listing.slug)}` : "/contact");
   if (listing) {
-    await expect(page.getByLabel("How can we help?")).toHaveValue(new RegExp(`^I’d like to enquire about `));
+    await expect(page.getByLabel("How can we help?")).toHaveValue(/^I’d like to enquire about /);
     expect(await page.getByLabel("How can we help?").inputValue()).toContain(listing.title);
   }
 });
