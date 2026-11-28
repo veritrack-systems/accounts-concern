@@ -86,6 +86,26 @@ The phase-by-phase procedure is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): firm w
 
 Required variables are listed in `.env.example`. Names for later phases are commented there and are not read by the application yet. Do not commit `.env`.
 
+## Property listings
+
+Add approved listings to `apps/web/config/properties.ts` and place their photos in `apps/web/public/properties/`. Use one unique slug per listing. The image alt text should describe the view shown. The gallery links each listing to a contact form with the property name filled in. An empty list displays a general enquiry link.
+
+Example entry shape. Use approved property details and a real image when publishing.
+
+```ts
+{
+  slug: "replace-with-unique-slug",
+  title: "Published property title",
+  category: "Residential",
+  location: "Neighbourhood, city",
+  description: "Public summary of the property.",
+  image: {
+    src: "/properties/replace-with-photo.webp",
+    alt: "Describe the property and the view shown in the photo.",
+  },
+}
+```
+
 ## Brand
 
 Burgundy `#6A021D`, sampled from the supplied logo, with deep burgundy `#450D1D`, ivory `#F8F5F0`, parchment `#EEE8DF` and brass `#B99355`. Type is locally hosted Plus Jakarta Sans and Source Serif 4. The faithful AC mark is `packages/brand/assets/mark.svg`; transparent white and burgundy variants are included. Firm identity and contacts stay in `firm.ts`.

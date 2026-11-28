@@ -21,7 +21,12 @@ export default function TaxCalendarPage() {
         <InfoNotice>
           General information only, not a filing position. Confirm the current rule on the GRA tax calendar before you rely on a date. Where a deadline falls on a weekend or public holiday, follow the GRA practice for that period.
         </InfoNotice>
-        <div className="overflow-x-auto rounded-2xl border border-midnight/10 bg-white">
+        <div
+          role="region"
+          aria-label="Recurring Ghana tax deadlines"
+          tabIndex={0}
+          className="overflow-x-auto rounded-2xl border border-midnight/10 bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-burgundy"
+        >
           <table className="w-full min-w-[44rem] border-collapse text-left text-sm">
             <caption className="sr-only">Recurring Ghana tax deadlines</caption>
             <thead className="bg-midnight text-sand">

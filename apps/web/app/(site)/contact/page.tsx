@@ -2,16 +2,20 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { MapPin, Phone, Mail, ArrowUpRight } from "lucide-react";
 import { firm, contactLines, partners, whatsappUrl } from "@/config/firm";
+import { propertyListings } from "@/config/properties";
 import { ContactForm } from "@/components/contact-form";
 import { PageHeader } from "@/components/page-header";
 export const metadata: Metadata = { title: "Contact", description: "Call, message or visit our Accra office to discuss accounting, audit, tax or advisory support.", alternates: { canonical: "/contact" } };
-export default async function ContactPage() {
+export default async function ContactPage({ searchParams }: { searchParams: Promise<{ property?: string }> }) {
+  const { property } = await searchParams;
+  const listing = propertyListings.find((entry) => entry.slug === property);
+  const initialMessage = listing ? `I’d like to enquire about ${listing.title} in ${listing.location}.\n\n` : undefined;
   const nonce = (await headers()).get("x-nonce") ?? "";
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(firm.address.street + ", " + firm.address.locality + ", " + firm.address.country)}`;
   return <>
     <PageHeader eyebrow="Get in touch" title="Every good partnership starts with a conversation." lede="Tell us about your business, your questions or your next step. We’ll help you find the right support." />
     <div className="site-container grid gap-14 py-14 lg:grid-cols-[1.1fr_1fr]">
-      <div><h2 className="mb-5 font-serif text-3xl text-burgundy-deep">Send us a message.</h2><ContactForm nonce={nonce} /></div>
+      <div><h2 className="mb-5 font-serif text-3xl text-burgundy-deep">Send us a message.</h2><ContactForm nonce={nonce} initialMessage={initialMessage} /></div>
       <aside className="space-y-8">
         <section className="border-b border-line pb-8"><p className="eyebrow flex items-center gap-2"><MapPin className="size-3.5" aria-hidden="true" /> Visit our office</p><address className="mt-4 text-base not-italic leading-8 text-muted"><span className="block">{firm.address.street}</span><span className="mt-3 block">{firm.address.postalAddress}</span></address><a href={mapsUrl} className="editorial-link mt-3" target="_blank" rel="noopener noreferrer">Get directions <ArrowUpRight aria-hidden="true" /></a></section>
         <section className="border-b border-line pb-8"><p className="eyebrow flex items-center gap-2"><Phone className="size-3.5" aria-hidden="true" /> Call or message</p>

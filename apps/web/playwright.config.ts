@@ -32,7 +32,7 @@ export default defineConfig({
     },
     {
       name: "mobile",
-      testMatch: /pages\.spec\.ts/,
+      testMatch: /(?:a11y|pages)\.spec\.ts/,
       use: { browserName: "chromium", viewport: { width: 360, height: 800 } },
     },
   ],

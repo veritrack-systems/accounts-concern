@@ -75,6 +75,8 @@ The contact form and the consultation form both need the API. A site-only deploy
 - A GitHub account that can read this repository. CI on `main` is green.
 - Node.js 22 and Python 3.12 available locally if you need to reproduce a failure. The hosts pin these (Vercel Node 22; Render `PYTHON_VERSION` `3.12.3` in the blueprint).
 - The public wording in `firm.ts` agreed, including the mailbox that will receive enquiries.
+- Supply approved property details and photos using the [listing schema in the README](../README.md#property-listings).
+- Resolve the confirmation markers in the privacy notice and terms. Check the deployed Turnstile widget's pre-clearance setting against the cookie notice.
 - A decision that this deployment is either a non-commercial preview (Hobby + free Render) or the commercial launch (Pro + paid Render). A firm site used to advertise the practice is commercial. Vercel's Hobby terms (section 4, updated 19 October 2026) allow personal or non-commercial use only, and Vercel may pause a commercial Hobby deployment.
 
 ### Vercel
