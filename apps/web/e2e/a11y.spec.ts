@@ -1,14 +1,18 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { allPaths } from "./paths";
 
-const paths = ["/", "/about", "/services", "/contact", "/book", "/tax-calendar", "/privacy", "/login"];
+const paths = [...allPaths(), "/not-a-real-page"];
+
+test.beforeEach(async ({ page }) => {
+  await page.route("https://challenges.cloudflare.com/**", (route) => route.abort());
+});
 
 for (const path of paths) {
   test(`axe ${path}`, async ({ page }) => {
     await page.goto(path);
     const results = await new AxeBuilder({ page }).analyze();
-    const serious = results.violations.filter((violation) => violation.impact === "serious" || violation.impact === "critical");
-    expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
+    expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
   });
 }
 

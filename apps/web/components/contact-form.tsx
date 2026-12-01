@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { TextAreaField, TextField } from "@/components/ui/field";
 import { TurnstileWidget } from "@/components/turnstile-widget";
 
-export function ContactForm({ nonce }: { nonce: string }) {
+export function ContactForm({ nonce, initialMessage }: { nonce: string; initialMessage?: string }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<ApiError | null>(null);
   const [pending, setPending] = useState(false);
@@ -93,7 +93,7 @@ export function ContactForm({ nonce }: { nonce: string }) {
       <TextField label="Name" name="name" autoComplete="name" required error={errors.name} />
       <TextField label="Email" name="email" type="email" autoComplete="email" required error={errors.email} />
       <TextField label="Phone (optional)" name="phone" type="tel" autoComplete="tel" error={errors.phone} />
-      <TextAreaField label="How can we help?" name="message" required error={errors.message} />
+      <TextAreaField label="How can we help?" name="message" defaultValue={initialMessage} required error={errors.message} />
       <div className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
         <label htmlFor="companyWebsite">Company website</label>
         <input id="companyWebsite" name="companyWebsite" type="text" tabIndex={-1} autoComplete="off" />

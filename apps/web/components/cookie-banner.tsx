@@ -28,7 +28,7 @@ export function CookieBanner() {
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white px-5 py-4 shadow-lg">
+    <aside aria-label="Cookie notice" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white px-5 py-4 shadow-lg">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <p className="max-w-3xl text-sm leading-relaxed text-midnight">
           This site does not use analytics or advertising cookies. We store your acknowledgement of this notice in
@@ -45,6 +45,6 @@ export function CookieBanner() {
           Acknowledge
         </button>
       </div>
-    </div>
+    </aside>
   );
 }

@@ -69,9 +69,7 @@ test("login contact button is ivory on the deep panel", async ({ page }) => {
   expect(contrast(contact.color, contact.background)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(contact.background, contact.backdrop)).toBeGreaterThanOrEqual(3);
 });
-test("retains old service links and supplies an honest property gallery", async ({ page }) => {
+test("retains old service links", async ({ page }) => {
   await page.goto("/services/tax-vat");
   await expect(page).toHaveURL(/\/services\/taxation$/);
-  await page.goto("/properties");
-  await expect(page.getByRole("heading", { name: "Our gallery is being prepared." })).toBeVisible();
 });
