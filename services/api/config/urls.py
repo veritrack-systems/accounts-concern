@@ -5,6 +5,7 @@ from django.urls import path
 from drf_spectacular.views import SpectacularAPIView
 
 from contact.views import BookingView, ContactView, health
+from tax.views import CalendarTaxRuleList
 
 
 def api_root(_request):
@@ -16,6 +17,7 @@ urlpatterns = [
     path("health/", health, name="health"),
     path("api/contact/", ContactView.as_view(), name="contact"),
     path("api/bookings/", BookingView.as_view(), name="booking"),
+    path("api/tax-rules/", CalendarTaxRuleList.as_view(), name="calendar-tax-rules"),
     path(settings.ADMIN_URL, admin.site.urls),
 ]
 

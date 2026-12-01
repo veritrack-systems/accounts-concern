@@ -209,8 +209,7 @@ button, select { cursor: pointer; }
 .rich-text h2 { margin-block: 2rem .75rem; font-family: var(--font-serif); font-size: 1.75rem; line-height: 1.25; color: var(--brand-burgundy-deep); }
 .rich-text p, .rich-text ul { margin-top: 1rem; color: var(--brand-muted); font-size: var(--brand-type-body); line-height: 1.8; }
 .rich-text ul { padding-left: 1.25rem; list-style: disc; }
-.rich-text a { color: var(--brand-burgundy); text-underline-offset: 3px; }
-.rich-text a:hover { text-decoration: underline; }
+.rich-text a { color: var(--brand-burgundy); text-decoration: underline; text-underline-offset: 3px; }
 .rich-text strong { color: var(--brand-ink); font-weight: 650; }
 @media (min-width: 1280px) { .header-book { display: inline-flex; } }
 @media (max-width: 1199px) {

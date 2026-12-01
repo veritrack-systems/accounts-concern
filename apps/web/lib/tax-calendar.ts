@@ -30,7 +30,7 @@ export const obligations: Obligation[] = [
     cadence: "Monthly",
     due: "Within 14 days after month-end",
     who: "Employers",
-    notes: "Remit the first-tier contribution (employee 5.5% and employer 13% of basic salary) and the mandatory second-tier contribution. The contribution report has its own deadline.",
+    notes: "Remit the first-tier contribution on basic salary and the mandatory second-tier contribution. The contribution report has its own deadline.",
   },
   {
     id: "vat",
@@ -38,7 +38,7 @@ export const obligations: Obligation[] = [
     cadence: "Monthly",
     due: "Last working day of the following month",
     who: "Registered suppliers",
-    notes: "Standard VAT is 15%, NHIL is 2.5% and GETFund is 2.5%. Confirm the COVID-19 levy position against a current GRA notice before filing.",
+    notes: "Check current GRA guidance for the rates and levies that apply to the filing period.",
   },
   {
     id: "excise",
@@ -73,13 +73,3 @@ export const obligations: Obligation[] = [
     notes: "A calendar-year basis period is due by 30 April. Employment income already taxed under PAYE is reported with any other income.",
   },
 ];
-
-export const payeMonthlyBands = [
-  { slice: "First", chargeable: "588", rate: "0%" },
-  { slice: "Next", chargeable: "80", rate: "5%" },
-  { slice: "Next", chargeable: "100", rate: "10%" },
-  { slice: "Next", chargeable: "2,900", rate: "17.5%" },
-  { slice: "Next", chargeable: "16,000", rate: "25%" },
-  { slice: "Next", chargeable: "30,332", rate: "30%" },
-  { slice: "Exceeding", chargeable: "50,000", rate: "35%" },
-] as const;
