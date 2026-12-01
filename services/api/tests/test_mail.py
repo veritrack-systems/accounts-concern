@@ -15,10 +15,10 @@ def production_env(**overrides: str | None) -> dict[str, str]:
     env = {
         "DJANGO_SECRET_KEY": "x" * 40,
         "ALLOWED_HOSTS": "example.com",
-        "DATABASE_URL": "postgres://db.example/app",
+        "DATABASE_URL": "postgres://db.invalid/app",
         "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
         "ADMIN_URL": "manage-internal/",
-        "EMAIL_HOST": "smtp.example.com",
+        "EMAIL_HOST": "smtp.invalid",
         "EMAIL_PORT": "587",
         "EMAIL_HOST_USER": "apikey",
         "EMAIL_HOST_PASSWORD": "secret-value",
@@ -38,7 +38,7 @@ def production_env(**overrides: str | None) -> dict[str, str]:
 def test_email_settings_follow_the_environment():
     parsed = email_settings_from_env(
         {
-            "EMAIL_HOST": "smtp.example.com",
+            "EMAIL_HOST": "smtp.invalid",
             "EMAIL_PORT": "587",
             "EMAIL_HOST_USER": " apikey ",
             "EMAIL_HOST_PASSWORD": "secret-value",
@@ -49,7 +49,7 @@ def test_email_settings_follow_the_environment():
         }
     )
     assert parsed == {
-        "EMAIL_HOST": "smtp.example.com",
+        "EMAIL_HOST": "smtp.invalid",
         "EMAIL_PORT": 587,
         "EMAIL_HOST_USER": "apikey",
         "EMAIL_HOST_PASSWORD": "secret-value",
@@ -88,7 +88,7 @@ def test_production_accepts_ssl_on_port_465():
         ({"EMAIL_HOST": ""}, "EMAIL_HOST"),
         ({"EMAIL_HOST": "localhost"}, "EMAIL_HOST"),
         ({"EMAIL_HOST": "127.0.0.1"}, "EMAIL_HOST"),
-        ({"EMAIL_HOST": "smtp://smtp.example.com"}, "EMAIL_HOST"),
+        ({"EMAIL_HOST": "smtp://smtp.invalid"}, "EMAIL_HOST"),
         ({"EMAIL_PORT": ""}, "EMAIL_PORT"),
         ({"EMAIL_PORT": "0"}, "EMAIL_PORT"),
         ({"EMAIL_PORT": "smtp"}, "EMAIL_PORT"),
@@ -178,7 +178,7 @@ def test_production_module_applies_smtp_settings():
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
         SMTP_BACKEND,
-        "smtp.example.com",
+        "smtp.invalid",
         "587",
         "apikey",
         "secret-value",

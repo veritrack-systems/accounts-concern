@@ -2,7 +2,7 @@
 
 Phase 1 monorepo for the public firm website and a small API skeleton. The public name, tagline, and contact details live only in [`apps/web/config/firm.ts`](apps/web/config/firm.ts). A CI check fails if those literals appear anywhere else.
 
-Nothing in this repository provisions a host or a database. The public site is live on Vercel at https://www.acconcern.com. The API runs on Render. Postgres is Neon (free tier to start), not a Render-managed database. Creating or upgrading any of those still needs approval.
+Nothing in this repository provisions a host or a database. The public site runs on Vercel. The API runs on Render. Postgres is Neon (free tier to start), not a Render-managed database. Creating or upgrading any of those still needs approval.
 
 ## Layout
 
@@ -76,7 +76,7 @@ cd services/api && .venv/bin/ruff check . && .venv/bin/pytest
 
 ## Deployment
 
-The public site is live at https://www.acconcern.com. `NEXT_PUBLIC_SITE_URL` on Vercel must be `https://www.acconcern.com` (no trailing slash).
+The public site uses the canonical origin in `apps/web/config/firm.ts`. If Vercel sets `NEXT_PUBLIC_SITE_URL`, use the same origin with no trailing slash.
 
 The phase-by-phase procedure is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): firm website, client portal, accounting connectors, year-end tools, and AI features. It includes the Vercel, Render, and Neon steps, the other services each phase needs, environment variables, go-live checks, smoke tests, rollback, and a cost table. Do not create a host or buy a plan until Stephen approves it. The guide does not provision anything.
 
@@ -84,7 +84,7 @@ The phase-by-phase procedure is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): firm w
 - **API:** `infra/render.yaml` is the Render web service only, on the free plan until a paid change is approved. It does not create a database.
 - **Postgres:** Neon. `DATABASE_URL` on Render is the pooled connection string (`sslmode=require`), set by hand. Migrations on deploy use the direct string. See the deployment guide.
 
-Required variables are listed in `.env.example`. Names for later phases are commented there and are not read by the application yet. Do not commit `.env`.
+Production settings are listed in [the web template](apps/web/.env.example) and [the API template](services/api/.env.example). The root `.env.example` is for local development and lists future settings in comments. Run the [Phase 1 smoke test](docs/DEPLOYMENT.md#post-deployment-smoke-test) after deploying.
 
 ## Brand
 

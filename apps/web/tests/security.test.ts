@@ -24,10 +24,10 @@ describe("content security policy", () => {
   });
 
   it("upgrades insecure requests only on forwarded https, off localhost", () => {
-    expect(shouldUpgradeInsecureRequests("www.example.com", "https")).toBe(true);
+    expect(shouldUpgradeInsecureRequests("web.invalid", "https")).toBe(true);
     expect(shouldUpgradeInsecureRequests("127.0.0.1", "https")).toBe(false);
     expect(shouldUpgradeInsecureRequests("localhost", "https")).toBe(false);
-    expect(shouldUpgradeInsecureRequests("www.example.com", "http")).toBe(false);
+    expect(shouldUpgradeInsecureRequests("web.invalid", "http")).toBe(false);
   });
 });
 

@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { ApiError, submitBooking } from "@/lib/api";
+import { firm } from "@/config/firm";
 import { bookingSchema, fieldErrors } from "@/lib/schemas";
 import { Button } from "@/components/ui/button";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/field";
@@ -22,7 +23,7 @@ const topics = [
 
 export function BookingForm({ nonce, minDate, maxDate, initialTopic = "" }: { nonce: string; minDate: string; maxDate: string; initialTopic?: string }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState("");
+  const [formError, setFormError] = useState<ApiError | null>(null);
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
   const [token, setToken] = useState("");
@@ -33,7 +34,7 @@ export function BookingForm({ nonce, minDate, maxDate, initialTopic = "" }: { no
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setFormError("");
+    setFormError(null);
     const form = new FormData(event.currentTarget);
     const payload = {
       name: String(form.get("name") ?? ""),
@@ -60,9 +61,9 @@ export function BookingForm({ nonce, minDate, maxDate, initialTopic = "" }: { no
       setDone(true);
       requestAnimationFrame(() => successRef.current?.focus());
     } catch (error) {
-      const apiError = error instanceof ApiError ? error : null;
-      setErrors(apiError?.fields ?? {});
-      setFormError(apiError?.detail || "Something went wrong. Please try again.");
+      const apiError = error instanceof ApiError ? error : new ApiError(0, null);
+      setErrors(apiError.fields);
+      setFormError(apiError);
       setToken("");
       setResetKey((value) => value + 1);
       requestAnimationFrame(() => summaryRef.current?.focus());
@@ -84,7 +85,7 @@ export function BookingForm({ nonce, minDate, maxDate, initialTopic = "" }: { no
     );
   }
 
-  const summary = formError || Object.values(errors)[0];
+  const summary = formError?.detail || Object.values(errors)[0];
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5 rounded-2xl border border-midnight/10 bg-white p-6">
@@ -95,7 +96,13 @@ export function BookingForm({ nonce, minDate, maxDate, initialTopic = "" }: { no
           role="alert"
           className="rounded-md border border-clay/40 bg-[#fdf6f3] px-4 py-3 text-sm font-medium text-clay outline-none"
         >
-          {formError || "Check the highlighted fields and try again."}
+          {formError?.detail || "Check the highlighted fields and try again."}
+          {formError?.unavailable && (
+            <>
+              {" If your enquiry is urgent, "}
+              <a href={`mailto:${firm.email}`} className="underline underline-offset-2">email us</a>.
+            </>
+          )}
         </div>
       ) : null}
       <TextField label="Name" name="name" autoComplete="name" required error={errors.name} />

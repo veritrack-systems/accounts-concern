@@ -29,23 +29,18 @@ export async function proxyJson(request: Request, path: string): Promise<Respons
   const secret = process.env.BFF_SHARED_SECRET?.trim();
   if (secret) headers["x-bff-secret"] = secret;
 
+  const signal = AbortSignal.timeout(8_000);
   try {
     const upstream = await fetch(`${apiBaseUrl()}${path}`, {
       method: "POST",
       headers,
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(8000),
+      signal,
       cache: "no-store",
     });
     const contentType = upstream.headers.get("content-type") ?? "";
-    if (!contentType.includes("application/json")) {
-      return Response.json(
-        {
-          status: "error",
-          detail: "The enquiry service is unavailable. Please try again, or use the email address on this page.",
-        },
-        { status: 502 },
-      );
+    if (upstream.status >= 500 || !contentType.includes("application/json")) {
+      return unavailable(upstream.status >= 500 ? upstream.status : 502);
     }
     const text = await upstream.text();
     return new Response(text || "{}", {
@@ -53,12 +48,10 @@ export async function proxyJson(request: Request, path: string): Promise<Respons
       headers: { "content-type": "application/json" },
     });
   } catch {
-    return Response.json(
-      {
-        status: "error",
-        detail: "The enquiry service is unavailable. Please try again, or use the email address on this page.",
-      },
-      { status: 503 },
-    );
+    return unavailable(signal.aborted ? 504 : 503);
   }
+}
+
+function unavailable(status: number): Response {
+  return Response.json({ status: "error", detail: "The enquiry service is temporarily unavailable." }, { status });
 }
