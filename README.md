@@ -1,6 +1,6 @@
 # Practice website and API
 
-Phase 1 monorepo for the public firm website and a small API skeleton. The public name, tagline, and contact details live only in [`apps/web/config/firm.ts`](apps/web/config/firm.ts). A CI check fails if those literals appear anywhere else.
+Phase 1 monorepo for the public firm website and a small API skeleton. Product requirements, phases, and current status are in [docs/PRD.md](docs/PRD.md). The public name, tagline, and contact details live only in [`apps/web/config/firm.ts`](apps/web/config/firm.ts). A CI check fails if those literals appear anywhere else.
 
 Nothing in this repository provisions a host or a database. The public site runs on Vercel. The API runs on Render. Postgres is Neon (free tier to start), not a Render-managed database. Creating or upgrading any of those still needs approval.
 
@@ -13,7 +13,7 @@ Nothing in this repository provisions a host or a database. The public site runs
 | `packages/brand` | Burgundy identity, shared colour and type tokens, SVG marks, licensed fonts |
 | `infra` | Local Postgres for development. Render blueprint for the API (no database resource). Vercel blueprint |
 | `.github/workflows` | Lint, typecheck, tests, dependency and secret scans |
-| `docs` | Architecture note, threat model, local runbook, [deployment guide](docs/DEPLOYMENT.md) |
+| `docs` | [Product requirements](docs/PRD.md), architecture note, threat model, local runbook, [deployment guide](docs/DEPLOYMENT.md) |
 
 ## Prerequisites
 
