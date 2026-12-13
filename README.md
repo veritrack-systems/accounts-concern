@@ -1,6 +1,6 @@
 # Practice website and API
 
-Phase 1 monorepo for the public firm website and a small API skeleton. Product requirements, phases, and current status are in [docs/PRD.md](docs/PRD.md). The public name, tagline, and contact details live only in [`apps/web/config/firm.ts`](apps/web/config/firm.ts). A CI check fails if those literals appear anywhere else.
+Monorepo for the public firm website and the Phase 2 secure client portal. Product requirements, phases, and current status are in [docs/PRD.md](docs/PRD.md). The public name, tagline, and contact details live only in [`apps/web/config/firm.ts`](apps/web/config/firm.ts). A CI check fails if those literals appear anywhere else.
 
 Nothing in this repository provisions a host or a database. The public site runs on Vercel. The API runs on Render. Postgres is Neon (free tier to start), not a Render-managed database. Creating or upgrading any of those still needs approval.
 
@@ -32,13 +32,14 @@ services/api/.venv/bin/python services/api/manage.py migrate
 
 The site reads the root `.env`. Firm contact details are not environment variables. Change them in `apps/web/config/firm.ts`. The API reads that same file when it addresses the notification email.
 
-Postgres is optional in development. Without `DATABASE_URL`, Django uses a local sqlite file. To use Postgres locally:
+PostgreSQL is required in every environment; there is no SQLite fallback. Start the local Compose service and migrate:
 
 ```bash
 docker compose -f infra/docker-compose.dev.yml up -d
+services/api/.venv/bin/python services/api/manage.py migrate
 ```
 
-Then set `DATABASE_URL` as described in `.env.example`. The database password in that compose file is a local default, not a production secret. Production and staging use Neon. Do not point this compose file at a Neon branch.
+Set `DATABASE_URL` if the database is not the Compose default described in `.env.example`. The database password in that compose file is a local default, not a production secret. Production and staging use Neon. Do not point this compose file at a Neon branch.
 
 ## Run
 
@@ -72,6 +73,8 @@ npm run test:e2e
 cd services/api && .venv/bin/ruff check . && .venv/bin/pytest
 ```
 
+The API test suite runs against PostgreSQL and enforces 80% backend coverage. The RLS tests also take a restricted, NOBYPASSRLS role via `RLS_DATABASE_URL`; see the [local runbook](docs/runbooks/local-development.md#tests).
+
 `npm test` includes the firm-literal scan. Playwright smoke tests need a production build first (`npm run build`) and Chromium (`npx playwright install chromium`).
 
 ## Tax rules
@@ -85,6 +88,7 @@ The public site uses the canonical origin in `apps/web/config/firm.ts`. If Verce
 
 The phase-by-phase procedure is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): firm website, client portal, accounting connectors, year-end tools, and AI features. It includes the Vercel, Render, and Neon steps, the other services each phase needs, environment variables, go-live checks, smoke tests, rollback, and a cost table. Do not create a host or buy a plan until Stephen approves it. The guide does not provision anything.
 
+- **Portal:** `/portal/login` is the sign-in. Accounts are invite-only, staff need a second factor, and documents stay in private encrypted storage. The browser talks only to the Next.js BFF at `/api/portal/*`.
 - **Web:** Vercel project root `apps/web`, with "include source files outside of the root directory" enabled so `packages/brand` resolves. Hobby is non-commercial; plan on Pro before a commercial launch. The strict content security policy is set per request in `apps/web/middleware.ts` (nonce, no `unsafe-inline` scripts, `frame-ancestors 'none'`). Other security headers are also declared in `next.config.ts` and `infra/vercel.json`.
 - **API:** `infra/render.yaml` is the Render web service only, on the free plan until a paid change is approved. It does not create a database.
 - **Postgres:** Neon. `DATABASE_URL` on Render is the pooled connection string (`sslmode=require`), set by hand. Migrations on deploy use the direct string. See the deployment guide.

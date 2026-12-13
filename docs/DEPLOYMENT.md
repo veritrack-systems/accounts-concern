@@ -329,18 +329,18 @@ You can also set `SMOKE_SITE_URL` and `SMOKE_API_URL` in place of the arguments.
 
 ## Phase 2 — Secure client portal
 
-Do this only after the Phase 2 pull requests are merged and the Phase 1 production checks still pass. The portal is not in the current code. `/login` is a static explanation page.
+Do this only after the Phase 2 pull requests are merged and the Phase 1 production checks still pass. The portal code is in this tree. It is not deployed. `/login` explains the portal and links to `/portal/login`.
 
 ### What gets deployed
 
 After those changes exist:
 
-- **2a.** Invite-only accounts. Roles: Partner, Manager, Staff, Client. Email verification, password reset, Argon2id, TOTP and recovery codes, passkeys, lockout, throttling, server-side sessions.
-- **2b.** Client, company, and membership records. Querysets scoped by membership. Postgres row-level security on the sensitive tables.
-- **2c.** Documents in Cloudflare R2, signed download URLs, folders, versions, type and size checks, a malware-scan hook.
-- **2d.** Message threads. Notification email with no document contents and no financial figures.
-- **2e.** Staff tasks and appointment requests in `Africa/Accra`, with `.ics` invites.
-- **2f.** Append-only audit log, a Partner-only audit export, and the staff dashboard. Tax rule editing is available in the Phase 1 Django admin.
+- **2a.** Invite-only accounts. Roles: Partner, Manager, Staff, Client. Email verification, password reset, Argon2id, TOTP and recovery codes, passkeys, lockout, throttling, server-side sessions. Implemented in `accounts/`.
+- **2b.** Client, company, and membership records. Querysets scoped by membership. Postgres row-level security on the sensitive tables. Implemented in `clients/`.
+- **2c.** Documents in Cloudflare R2, SSE plus application-level AES-GCM envelope encryption, signed download URLs, folders, versions, type and size checks, a malware-scan hook. Implemented in `documents/`.
+- **2d.** Message threads. Notification email with no document contents and no financial figures. Implemented in `messaging/`.
+- **2e.** Staff tasks and appointment requests in `Africa/Accra`, with `.ics` invites. Implemented in `tasks/`.
+- **2f.** Append-only audit log, a Partner-only audit export, and the staff dashboard. Tax rule editing is audited in the Django admin. Implemented in `audit/` and `tax/admin.py`.
 - The client dashboard, including an empty "Connect your accounting software" state that stays inert until Phase 3.
 
 The same Vercel project and the same Render service are updated. Do not create a second production project.
@@ -348,7 +348,7 @@ The same Vercel project and the same Render service are updated. Do not create a
 ### Prerequisites
 
 - Phase 1 production API is on Render Starter, the database is the Neon production branch, and one successful restore drill has been recorded.
-- The Phase 2 acceptance tests in the plan are in the merged code, not only in this guide: cross-tenant 404s, staff MFA, Argon2id, lockout, 30-minute idle timeout, CSRF, encrypted private objects, append-only audit, and an 80% backend coverage floor.
+- The Phase 2 acceptance tests are in the code: cross-tenant 404s, staff MFA, Argon2id, lockout, 30-minute idle timeout, CSRF, encrypted private objects, append-only audit, and an 80% backend coverage floor. Run `pytest` in `services/api` against PostgreSQL; the coverage gate fails below 80%.
 - A decision on who may invite clients (staff only; no public self-signup).
 - Office IP addresses, if `ADMIN_ALLOWED_IPS` will be enforced.
 
@@ -360,7 +360,7 @@ The same Vercel project and the same Render service are updated. Do not create a
 2. Add the Phase 2 variables the merged code actually reads. The names below are the intended set; skip any name the merged settings do not load, and add any name that code introduces. Do not invent a parallel `NEXT_PUBLIC_` copy of a secret.
 3. Redeploy production from `main`.
 4. Confirm previews still point at the **staging Neon branch**, not the production branch.
-5. Session cookies are `HttpOnly`, `Secure`, `SameSite=Lax` in current production settings. The idle timeout is **not** configured today (Django's default session age is two weeks, and `SESSION_SAVE_EVERY_REQUEST` is unset). Do not open the portal until the merged settings expire an idle session after 30 minutes.
+5. Session cookies are `HttpOnly`, `Secure`, `SameSite=Lax` in production settings. `SESSION_COOKIE_AGE` is 1800 seconds and `SESSION_SAVE_EVERY_REQUEST` is on, so an idle session ends after 30 minutes. `SESSION_COOKIE_NAME` and `CSRF_COOKIE_NAME` are `portal_*`.
 
 The content-security policy must stay nonce-based. If the merged portal loads a new host (for example a Sentry ingest host or an R2 upload host in the browser), add that host in `apps/web/lib/security.ts` in the same pull request. Do not add `unsafe-inline` to `script-src`.
 
@@ -369,7 +369,7 @@ The content-security policy must stay nonce-based. If the merged portal loads a 
 > **Needs Stephen's approval.** A larger Render web instance if Starter cannot run the portal, Neon Launch if a free compute or storage limit is hit, and a Render Cron service if reminders are not yet run any other way. Creating those is a new charge. Staying on the Phase 1 Render Starter size, with Neon still on the free tier, is not a new charge.
 
 1. Deploy the same service from `main`. `migrate` in the build applies the new migrations, using `DIRECT_DATABASE_URL`. Read them first. Take a `pg_dump` (or a Neon branch from the current timestamp) immediately before the first portal migration.
-2. Confirm row-level security policies migrated with the tables. If the migration does not enable RLS, do not invite clients. Application-level filters are not a substitute for the Phase 2b control in the plan.
+2. Confirm row-level security policies migrated with the tables (`clients/migrations/0002_row_level_security.py`). The migration enables RLS on every client-owned table. To prove the policy, connect as a restricted role with `NOBYPASSRLS` that does not own the tables, set `app.client_ids`, and confirm it cannot read another client's rows. Application-level filters are not a substitute for this control.
 3. Keep `DJANGO_SETTINGS_MODULE=config.settings.prod` and `DEBUG` off.
 4. Run `python manage.py showmigrations` and the portal test suite against a restored branch, not against production, if you need to rehearse.
 5. Staging stays on its own Neon branch and holds no client data. Do not copy the production branch into it. Neon free does not expire after 30 days. That is not a reason to put client data there.
@@ -393,7 +393,7 @@ Restore drill each quarter: a new Neon branch, or a dump loaded into a new branc
 2. Create an API token that can read and write only that bucket.
 3. Turn on server-side encryption. The plan also requires application-level envelope encryption. Do not upload client files until the merged code encrypts the object and stores the data key, and until download URLs expire in five minutes or less.
 4. If the browser will upload directly, set bucket CORS to the site origin only, for the methods the code uses. Do not use `*`.
-5. Refuse uploads over 25 MB and refuse unexpected types once that code exists. Today's `DATA_UPLOAD_MAX_MEMORY_SIZE` is 1 MB, which is a separate cap and too small for documents. Raise it in the phase's settings change, not by hand on one server.
+5. Uploads over 25 MB (`DOCUMENT_MAX_BYTES`) and unexpected types are refused. `DATA_UPLOAD_MAX_MEMORY_SIZE` is now 30 MB for documents, with the public enquiry cap unchanged in practice. The stored object is encrypted twice: R2 SSE, and AES-GCM envelope encryption with a per-file data key wrapped by `FIELD_ENCRYPTION_KEY`.
 
 **Email.** Keep the Phase 1 provider. Portal mail (invites, resets, document-request notices) must not include file contents, TINs, or figures. Check a sample of each template before go-live. Volume should stay inside the free tier until the client count says otherwise.
 
@@ -414,16 +414,22 @@ Add these only when the merged code reads them. They are commented in `.env.exam
 
 | Variable | Where | Intended value | Read today |
 |---|---|---|---|
-| `FIELD_ENCRYPTION_KEY` | Render | URL-safe base64 of 32 random bytes. Fernet / MultiFernet key for tokens, TOTP secrets, and ID numbers. | No |
+| `FIELD_ENCRYPTION_KEY` | Render | URL-safe base64 of 32 random bytes. Fernet / MultiFernet key for TOTP secrets, ID numbers and document data keys. Comma-separate to rotate as `NEW,OLD`. | Yes |
 | `SENTRY_DSN` | Render | Server project DSN | No |
 | `SENTRY_ENVIRONMENT` | Render | `production` or `preview` | No |
 | `NEXT_PUBLIC_SENTRY_DSN` | Vercel | Browser DSN, only if a browser SDK is merged. It is public. | No |
-| `R2_ACCOUNT_ID` | Render | Cloudflare account id | No |
-| `R2_ACCESS_KEY_ID` | Render | Bucket token id | No |
-| `R2_SECRET_ACCESS_KEY` | Render | Bucket token secret | No |
-| `R2_BUCKET` | Render | Private bucket name | No |
-| `R2_ENDPOINT_URL` | Render | `https://<account-id>.r2.cloudflarestorage.com` | No |
+| `R2_ACCOUNT_ID` | Render | Cloudflare account id (used to build `R2_ENDPOINT_URL`) | No |
+| `R2_ACCESS_KEY_ID` | Render | Bucket token id | Yes |
+| `R2_SECRET_ACCESS_KEY` | Render | Bucket token secret | Yes |
+| `R2_BUCKET` | Render | Private bucket name | Yes |
+| `R2_ENDPOINT_URL` | Render | `https://<account-id>.r2.cloudflarestorage.com` | Yes |
 | `BACKUP_R2_BUCKET` | Render | Bucket or prefix for encrypted dumps. May be a second bucket. | No |
+| `PORTAL_BASE_URL` | Render | Public site origin used in portal email links | Yes |
+| `BFF_SHARED_SECRET` | Render | Already a Phase 1 variable; now also required to reach `/api/` | Yes |
+| `CSRF_TRUSTED_ORIGINS` | Render | Include the exact public site origin (for example the origin in `firm.url`) as well as the API origin. The BFF forwards the browser `Origin`; without this, sign-out and other unsafe portal calls fail the CSRF origin check. | Yes |
+| `WEBAUTHN_RP_ID` | Render | Registrable domain, no scheme (for example the domain in `firm.url`) | Yes |
+| `WEBAUTHN_RP_NAME` | Render | Display name passed to the browser. Defaults to the name in `firm.ts` | No |
+| `WEBAUTHN_ORIGINS` | Render | Exact HTTPS origin of the site, comma-separated for previews | Yes |
 
 Generate the encryption key with:
 
