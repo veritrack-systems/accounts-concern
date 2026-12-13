@@ -39,3 +39,17 @@ select = ["E", "F", "I", "UP", "B"]
 "tasks/migrations/*" = ["E501"]
 "audit/migrations/*" = ["E501"]
 "tests/*" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "accounts",
+    "audit",
+    "clients",
+    "config",
+    "contact",
+    "documents",
+    "integrations",
+    "messaging",
+    "tasks",
+    "tax",
+]
