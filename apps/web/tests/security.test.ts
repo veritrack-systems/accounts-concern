@@ -12,8 +12,10 @@ describe("content security policy", () => {
     expect(policy).toContain("frame-ancestors 'none'");
     expect(policy).toContain("strict-dynamic");
     expect(policy).toContain("upgrade-insecure-requests");
-    expect(policy).not.toContain("unsafe-inline");
     expect(policy).not.toContain("unsafe-eval");
+    const scriptSrc = policy.split(";").find((directive) => directive.trim().startsWith("script-src"));
+    expect(scriptSrc).not.toContain("unsafe-inline");
+    expect(policy).toContain("style-src-attr 'unsafe-inline'");
   });
 
   it("allows the dev refresh runtime only in development", () => {

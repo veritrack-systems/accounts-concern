@@ -85,18 +85,21 @@ export function BookingForm({ nonce, minDate, maxDate, initialTopic = "" }: { no
     );
   }
 
-  const summary = formError?.detail || Object.values(errors)[0];
+  const summary = Object.values(errors)[0] ?? formError?.detail;
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5 rounded-2xl border border-midnight/10 bg-white p-6">
       {summary ? (
         <div
+        
           ref={summaryRef}
           tabIndex={-1}
           role="alert"
           className="rounded-md border border-clay/40 bg-[#fdf6f3] px-4 py-3 text-sm font-medium text-clay outline-none"
         >
-          {formError?.detail || "Check the highlighted fields and try again."}
+
+          {summary}
+
           {formError?.unavailable && (
             <>
               {" If your enquiry is urgent, "}
