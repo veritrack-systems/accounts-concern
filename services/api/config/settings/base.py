@@ -1,10 +1,11 @@
 import os
 from pathlib import Path
 
-import dj_database_url
 from dotenv import load_dotenv
 
 from config.checks import TURNSTILE_TEST_SECRET
+from config.database import database_from_env
+from config.firm import firm_name
 from config.mail import email_settings_from_env
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -51,6 +52,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "config.middleware.AdminIpAllowlistMiddleware",
+    "config.middleware.BffOriginMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -72,14 +74,12 @@ TEMPLATES = [
     },
 ]
 
-# Local and test default. Production replaces this in config.settings.prod so a
-# Neon URL gets SSL, a short connection lifetime, and pooler-safe cursors.
-DATABASES = {
-    "default": dj_database_url.config(
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=600,
-    )
-}
+# PostgreSQL is mandatory in every environment. There is no SQLite fallback.
+# Local development and CI use the Compose service in infra/docker-compose.dev.yml
+# unless DATABASE_URL points somewhere else.
+DATABASES = {"default": database_from_env(os.environ)}
+
+AUTH_USER_MODEL = "accounts.User"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -111,11 +111,23 @@ STORAGES = {
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-DATA_UPLOAD_MAX_MEMORY_SIZE = 1_000_000
 
+# Documents are capped at 25 MB (25 * 1024 * 1024) plus multipart overhead.
+DOCUMENT_MAX_BYTES = 25 * 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = 30 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2_621_440
+
+# Sessions are server-side and expire 30 minutes after the last request.
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_NAME = "portal_sessionid"
+SESSION_COOKIE_AGE = 30 * 60
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_NAME = "portal_csrftoken"
+CSRF_COOKIE_HTTPONLY = True
+CSRF_USE_SESSIONS = False
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 X_FRAME_OPTIONS = "DENY"
@@ -131,18 +143,30 @@ ADMIN_ALLOWED_IPS = [
 ]
 
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    # Explicit: Django's session middleware alone does not authenticate DRF.
+    # SessionAuthentication enforces CSRF on unsafe methods.
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "DEFAULT_PARSER_CLASSES": [
+        "rest_framework.parsers.JSONParser",
+        "rest_framework.parsers.MultiPartParser",
+    ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "config.exceptions.api_exception_handler",
+    "DEFAULT_THROTTLE_RATES": {
+        "login": "10/hour",
+        "password_reset": "5/hour",
+        "mfa": "10/hour",
+    },
 }
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Practice API",
-    "DESCRIPTION": "Phase 1 skeleton: health, contact and consultation requests.",
-    "VERSION": "0.1.0",
+    "DESCRIPTION": "Phase 2: secure client portal.",
+    "VERSION": "0.2.0",
 }
 
 CORS_ALLOWED_ORIGINS = [
@@ -157,6 +181,15 @@ CSRF_TRUSTED_ORIGINS = [
     if origin.strip()
 ]
 
+# The Django API is called by the Next.js BFF, never by the browser. Portal
+# API routes require this header when it is configured; production refuses to
+# boot without it. The public enquiry endpoints also use it to trust the
+# forwarded client IP.
+BFF_SHARED_SECRET = os.environ.get("BFF_SHARED_SECRET", "")
+
+# Public site origin used only to build links in portal email.
+PORTAL_BASE_URL = os.environ.get("PORTAL_BASE_URL", "http://127.0.0.1:3000").rstrip("/")
+
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 _email = email_settings_from_env(os.environ)
 EMAIL_HOST = _email["EMAIL_HOST"]
@@ -167,10 +200,47 @@ EMAIL_USE_TLS = _email["EMAIL_USE_TLS"]
 EMAIL_USE_SSL = _email["EMAIL_USE_SSL"]
 EMAIL_TIMEOUT = _email["EMAIL_TIMEOUT"]
 DEFAULT_FROM_EMAIL = _email["DEFAULT_FROM_EMAIL"]
-BFF_SHARED_SECRET = os.environ.get("BFF_SHARED_SECRET", "")
 TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", TURNSTILE_TEST_SECRET)
 ENQUIRY_RATE_LIMIT = 5
 ENQUIRY_RATE_WINDOW_SECONDS = 3600
+
+# --- Portal security parameters -------------------------------------------------
+
+# Lockout after five consecutive failures, for 15 minutes.
+LOGIN_MAX_FAILURES = 5
+LOGIN_LOCKOUT_SECONDS = 15 * 60
+# Email verification and password reset tokens are single use and expire.
+ACCOUNT_TOKEN_TTL_SECONDS = 60 * 60 * 24
+# TOTP accepts one adjacent 30-second step on either side for clock drift.
+TOTP_VALID_WINDOW = 1
+TOTP_ISSUER = firm_name()
+RECOVERY_CODE_COUNT = 10
+
+# Environment-supplied, rotatable key for application-level envelope
+# encryption (TOTP secrets, identity numbers, document data keys). Accepts a
+# comma-separated MultiFernet list so a key can be rotated without downtime.
+FIELD_ENCRYPTION_KEY = os.environ.get("FIELD_ENCRYPTION_KEY", "")
+
+# Private object storage. R2/S3 when configured; a private local directory for
+# development and tests. Production refuses to boot without the R2 values.
+R2_BUCKET = os.environ.get("R2_BUCKET", "")
+R2_ENDPOINT_URL = os.environ.get("R2_ENDPOINT_URL", "")
+R2_ACCESS_KEY_ID = os.environ.get("R2_ACCESS_KEY_ID", "")
+R2_SECRET_ACCESS_KEY = os.environ.get("R2_SECRET_ACCESS_KEY", "")
+R2_REGION = os.environ.get("R2_REGION", "auto")
+DOCUMENT_SIGNED_URL_TTL = 5 * 60
+PRIVATE_MEDIA_ROOT = BASE_DIR / ".private-media"
+
+# Passkey relying party. Must be the site's registrable domain in production.
+WEBAUTHN_RP_ID = os.environ.get("WEBAUTHN_RP_ID", "localhost")
+WEBAUTHN_RP_NAME = os.environ.get("WEBAUTHN_RP_NAME") or firm_name()
+WEBAUTHN_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        "WEBAUTHN_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",")
+    if origin.strip()
+]
 
 CACHES = {
     "default": {
