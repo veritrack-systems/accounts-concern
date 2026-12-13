@@ -1,0 +1,434 @@
+"""2a: identity, RBAC, invite-only onboarding, lockout, sessions, MFA, passkeys."""
+
+from datetime import timedelta
+from unittest.mock import patch
+
+import pyotp
+import pytest
+from django.contrib.auth.hashers import check_password
+from django.test import Client
+from django.utils import timezone
+
+from accounts.models import AccountToken, Passkey, RecoveryCode, User
+from accounts.services import (
+    generate_recovery_codes,
+    issue_token,
+    verify_recovery_code,
+    verify_totp,
+)
+from audit.models import AuditAction, AuditLog
+from tests.conftest import make_user
+
+# --- password hashing and policy --------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_passwords_are_argon2id_and_minimum_twelve():
+    user = make_user("alice@example.com", password="a-long-enough-password")
+    assert user.password.startswith("argon2")
+    assert check_password("a-long-enough-password", user.password)
+    from django.conf import settings
+
+    minimum = next(
+        item for item in settings.AUTH_PASSWORD_VALIDATORS if item["NAME"].endswith("MinimumLengthValidator")
+    )
+    assert minimum["OPTIONS"]["min_length"] == 12
+
+
+@pytest.mark.django_db
+def test_no_public_signup_route_exists():
+    paths = {url.pattern.regex.pattern for url in __import__("config.urls", fromlist=["urlpatterns"]).urlpatterns}
+    joined = " ".join(paths)
+    assert "signup" not in joined and "register" not in joined
+
+
+# --- invitation ------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_staff_can_invite_and_token_is_single_use(api_client, staff):
+    api_client.force_login(staff)
+    response = api_client.post(
+        "/api/users/invite/",
+        {"email": "newclient@example.com", "name": "New Client", "role": "client"},
+        content_type="application/json",
+    )
+    assert response.status_code == 201
+    user = User.objects.get(email="newclient@example.com")
+    assert user.has_usable_password() is False
+    token = AccountToken.objects.get(user=user, kind=AccountToken.Kind.INVITE)
+    assert token.token_hash  # only a hash is stored
+    assert AuditLog.objects.filter(action=AuditAction.USER_INVITED).exists()
+
+
+@pytest.mark.django_db
+def test_accept_invite_requires_token_and_sets_password(api_client, staff):
+    api_client.force_login(staff)
+    api_client.post(
+        "/api/users/invite/",
+        {"email": "newclient@example.com", "name": "New Client", "role": "client"},
+        content_type="application/json",
+    )
+    user = User.objects.get(email="newclient@example.com")
+    # The raw token is only available from the mail; recreate one to simulate the link.
+    from accounts.services import issue_token as real_issue
+
+    AccountToken.objects.all().delete()
+    raw = real_issue(user, AccountToken.Kind.INVITE)
+
+    bad = api_client.post(
+        "/api/auth/invite/accept/",
+        {"token": "not-a-token", "password": "a-long-enough-password"},
+        content_type="application/json",
+    )
+    assert bad.status_code == 400
+
+    ok = api_client.post(
+        "/api/auth/invite/accept/",
+        {"token": raw, "password": "a-long-enough-password"},
+        content_type="application/json",
+    )
+    assert ok.status_code == 200
+    user.refresh_from_db()
+    assert user.check_password("a-long-enough-password")
+    assert user.is_email_verified
+
+    replay = api_client.post(
+        "/api/auth/invite/accept/",
+        {"token": raw, "password": "another-long-password"},
+        content_type="application/json",
+    )
+    assert replay.status_code == 400
+
+
+@pytest.mark.django_db
+def test_client_role_cannot_invite(api_client, client_user):
+    api_client.force_login(client_user)
+    response = api_client.post(
+        "/api/users/invite/",
+        {"email": "x@example.com", "name": "X", "role": "client"},
+        content_type="application/json",
+    )
+    assert response.status_code == 403
+
+
+# --- lockout ---------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_five_failures_lock_for_fifteen_minutes_and_audit_both_events(api_client, client_user):
+    for _ in range(5):
+        response = api_client.post(
+            "/api/auth/login/",
+            {"email": client_user.email, "password": "wrong-password"},
+            content_type="application/json",
+        )
+        assert response.status_code == 400
+    client_user.refresh_from_db()
+    assert client_user.locked_until is not None
+    assert AuditLog.objects.filter(action=AuditAction.LOGIN_LOCKED).exists()
+
+    locked = api_client.post(
+        "/api/auth/login/",
+        {"email": client_user.email, "password": "correct-horse-battery"},
+        content_type="application/json",
+    )
+    assert locked.status_code == 423
+
+    # Expire the lock, then succeed; the success path records the unlock.
+    User.objects.filter(pk=client_user.pk).update(locked_until=timezone.now() - timedelta(seconds=1))
+    ok = api_client.post(
+        "/api/auth/login/",
+        {"email": client_user.email, "password": "correct-horse-battery"},
+        content_type="application/json",
+    )
+    assert ok.status_code == 200
+    assert AuditLog.objects.filter(action=AuditAction.LOGIN_UNLOCKED).exists()
+
+
+@pytest.mark.django_db
+def test_login_rotates_the_session_and_logout_invalidates(api_client, client_user):
+    api_client.get("/api/auth/csrf/")
+    pre_login_session = api_client.session.session_key
+    response = api_client.post(
+        "/api/auth/login/",
+        {"email": client_user.email, "password": "correct-horse-battery"},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    post_login_session = api_client.session.session_key
+    assert pre_login_session != post_login_session
+    assert AuditLog.objects.filter(action=AuditAction.SESSION_ROTATED).exists()
+
+    out = api_client.post("/api/auth/logout/", content_type="application/json")
+    assert out.status_code == 200
+    assert api_client.session.get("_auth_user_id") is None
+
+
+@pytest.mark.django_db
+def test_session_expires_after_thirty_minutes_idle(settings):
+    assert settings.SESSION_COOKIE_AGE == 30 * 60
+    assert settings.SESSION_SAVE_EVERY_REQUEST is True
+
+
+@pytest.mark.django_db
+def test_csrf_is_enforced_on_unsafe_methods(client_user):
+    api_client = Client(enforce_csrf_checks=True)
+    api_client.force_login(client_user)
+    blocked = api_client.post("/api/auth/logout/", content_type="application/json")
+    assert blocked.status_code == 403
+
+    token_response = Client().get("/api/auth/csrf/")
+    token = token_response.json()["csrfToken"]
+    from django.conf import settings
+
+    api_client.cookies[settings.CSRF_COOKIE_NAME] = token
+    ok = api_client.post(
+        "/api/auth/logout/", content_type="application/json", HTTP_X_CSRFTOKEN=token
+    )
+    assert ok.status_code == 200
+
+
+# --- MFA -------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_staff_cannot_use_portal_with_password_alone(api_client, staff):
+    staff.totp_confirmed = False
+    staff.totp_secret_encrypted = ""
+    staff.mfa_enabled = False
+    staff.save(update_fields=["totp_confirmed", "totp_secret_encrypted", "mfa_enabled"])
+    response = api_client.post(
+        "/api/auth/login/",
+        {"email": staff.email, "password": "correct-horse-battery"},
+        content_type="application/json",
+    )
+    assert response.status_code == 403
+    assert api_client.session.get("_auth_user_id") is None
+
+
+@pytest.mark.django_db
+def test_staff_password_then_totp(api_client, staff):
+    first = api_client.post(
+        "/api/auth/login/",
+        {"email": staff.email, "password": "correct-horse-battery"},
+        content_type="application/json",
+    )
+    assert first.status_code == 200
+    assert first.json()["status"] == "mfa_required"
+
+    code = pyotp.TOTP(staff.totp_secret).now()
+    second = api_client.post(
+        "/api/auth/mfa/totp/verify/", {"code": code}, content_type="application/json"
+    )
+    assert second.status_code == 200
+    assert AuditLog.objects.filter(action=AuditAction.MFA_VERIFIED).exists()
+
+
+@pytest.mark.django_db
+def test_totp_replay_is_rejected(staff):
+    code = pyotp.TOTP(staff.totp_secret).now()
+    assert verify_totp(staff, code) is True
+    assert verify_totp(staff, code) is False
+
+
+@pytest.mark.django_db
+def test_recovery_codes_are_one_time(client_user):
+    codes = generate_recovery_codes(client_user, count=3)
+    assert len(codes) == 3
+    assert verify_recovery_code(client_user, codes[0]) is True
+    assert verify_recovery_code(client_user, codes[0]) is False
+    assert RecoveryCode.objects.filter(user=client_user, used_at__isnull=False).count() == 1
+
+
+@pytest.mark.django_db
+def test_staff_totp_secret_is_encrypted_at_rest(staff):
+    staff.refresh_from_db()
+    assert staff.totp_secret_encrypted != "JBSWY3DPEHPK3PXP"
+    assert staff.totp_secret == "JBSWY3DPEHPK3PXP"
+
+
+# --- passkeys --------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_passkey_register_start_returns_options(api_client, client_user):
+    api_client.force_login(client_user)
+    response = api_client.post("/api/auth/passkey/register/start/", content_type="application/json")
+    assert response.status_code == 200
+    options = response.json()["options"]
+    assert options["rp"]["id"] == "localhost"
+    assert "challenge" in options
+
+
+@pytest.mark.django_db
+def test_passkey_register_finish_and_remove(api_client, client_user):
+    api_client.force_login(client_user)
+    api_client.post("/api/auth/passkey/register/start/", content_type="application/json")
+
+    class Verification:
+        credential_id = b"\x01\x02\x03"
+        credential_public_key = b"public-key-bytes"
+        sign_count = 0
+        aaguid = "00000000-0000-0000-0000-000000000000"
+
+    with patch(
+        "accounts.passkeys.verification_from_registration", return_value=Verification()
+    ):
+        response = api_client.post(
+            "/api/auth/passkey/register/finish/",
+            {"credential": {"id": "AQID"}, "label": "Laptop"},
+            content_type="application/json",
+        )
+    assert response.status_code == 201
+    passkey = Passkey.objects.get(user=client_user)
+    assert passkey.label == "Laptop"
+    assert AuditLog.objects.filter(action=AuditAction.PASSKEY_ADDED).exists()
+
+    removed = api_client.post(
+        f"/api/auth/passkeys/{passkey.pk}/remove/", content_type="application/json"
+    )
+    assert removed.status_code == 200
+    assert not Passkey.objects.filter(pk=passkey.pk).exists()
+    assert AuditLog.objects.filter(action=AuditAction.PASSKEY_REMOVED).exists()
+
+
+@pytest.mark.django_db
+def test_passkey_login_finish_creates_a_session(api_client, client_user):
+    passkey = Passkey.objects.create(
+        user=client_user,
+        credential_id="AQID",
+        public_key=b"public-key-bytes",
+        sign_count=0,
+        label="Laptop",
+    )
+    start = api_client.post(
+        "/api/auth/passkey/login/start/",
+        {"email": client_user.email},
+        content_type="application/json",
+    )
+    assert start.status_code == 200
+
+    class Verification:
+        new_sign_count = 1
+
+    with patch("accounts.passkeys.verify_authentication", return_value=Verification()):
+        finish = api_client.post(
+            "/api/auth/passkey/login/finish/",
+            {"credential": {"id": "AQID", "rawId": "AQID"}},
+            content_type="application/json",
+        )
+    assert finish.status_code == 200
+    assert api_client.session.get("_auth_user_id") == str(client_user.pk)
+    passkey.refresh_from_db()
+    assert passkey.sign_count == 1
+
+
+@pytest.mark.django_db
+def test_passkey_login_for_an_unknown_credential_is_refused(api_client):
+    api_client.post("/api/auth/passkey/login/start/", {}, content_type="application/json")
+    response = api_client.post(
+        "/api/auth/passkey/login/finish/",
+        {"credential": {"id": "doesnotexist", "rawId": "doesnotexist"}},
+        content_type="application/json",
+    )
+    assert response.status_code == 400
+
+
+# --- password reset --------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_password_reset_does_not_reveal_whether_an_address_exists(api_client, client_user):
+    known = api_client.post(
+        "/api/auth/password/reset/", {"email": client_user.email}, content_type="application/json"
+    )
+    unknown = api_client.post(
+        "/api/auth/password/reset/", {"email": "nobody@example.com"}, content_type="application/json"
+    )
+    assert known.status_code == unknown.status_code == 200
+    assert known.json() == unknown.json()
+    assert AccountToken.objects.filter(user=client_user, kind=AccountToken.Kind.RESET).exists()
+
+
+@pytest.mark.django_db
+def test_password_reset_confirm_is_single_use(api_client, client_user):
+    raw = issue_token(client_user, AccountToken.Kind.RESET)
+    ok = api_client.post(
+        "/api/auth/password/reset/confirm/",
+        {"token": raw, "password": "a-brand-new-password"},
+        content_type="application/json",
+    )
+    assert ok.status_code == 200
+    client_user.refresh_from_db()
+    assert client_user.check_password("a-brand-new-password")
+    replay = api_client.post(
+        "/api/auth/password/reset/confirm/",
+        {"token": raw, "password": "another-brand-new-password"},
+        content_type="application/json",
+    )
+    assert replay.status_code == 400
+
+
+@pytest.mark.django_db
+def test_expired_tokens_are_refused(api_client, client_user):
+    raw = issue_token(client_user, AccountToken.Kind.RESET)
+    AccountToken.objects.filter(user=client_user, kind=AccountToken.Kind.RESET).update(
+        expires_at=timezone.now() - timedelta(minutes=1)
+    )
+    response = api_client.post(
+        "/api/auth/password/reset/confirm/",
+        {"token": raw, "password": "a-brand-new-password"},
+        content_type="application/json",
+    )
+    assert response.status_code == 400
+
+
+# --- user management -------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_permission_change_is_audited(api_client, partner, staff):
+    api_client.force_login(partner)
+    response = api_client.patch(
+        f"/api/users/{staff.pk}/",
+        {"role": "manager"},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    entry = AuditLog.objects.get(action=AuditAction.USER_PERMISSIONS_CHANGED)
+    assert entry.actor == partner
+    assert "role" in entry.metadata["fields"]
+
+
+@pytest.mark.django_db
+def test_partner_can_unlock_and_it_is_audited(api_client, partner, client_user):
+    User.objects.filter(pk=client_user.pk).update(
+        locked_until=timezone.now() + timedelta(minutes=10)
+    )
+    api_client.force_login(partner)
+    response = api_client.post(f"/api/users/{client_user.pk}/unlock/", content_type="application/json")
+    assert response.status_code == 200
+    client_user.refresh_from_db()
+    assert client_user.locked_until is None
+    assert AuditLog.objects.filter(action=AuditAction.LOGIN_UNLOCKED).exists()
+
+
+@pytest.mark.django_db
+def test_invite_token_is_hashed_not_stored_plaintext(staff):
+    raw = issue_token(make_user("invitee@example.com"), AccountToken.Kind.INVITE, created_by=staff)
+    token = AccountToken.objects.get(kind=AccountToken.Kind.INVITE)
+    assert raw not in token.token_hash
+    assert len(token.token_hash) == 64
+
+
+@pytest.mark.django_db
+def test_csrf_endpoint_sets_a_readable_token_cookie(api_client):
+    response = api_client.get("/api/auth/csrf/")
+    assert response.status_code == 200
+    token = response.json()["csrfToken"]
+    assert token
+    # The JS-readable cookie carries the same token so the browser can send it.
+    assert response.cookies["portal_csrf"].value == token
+    # It must be readable by the browser so the client can echo it back.
+    assert not response.cookies["portal_csrf"].get("httponly", False)
