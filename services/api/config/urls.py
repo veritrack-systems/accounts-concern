@@ -22,6 +22,7 @@ urlpatterns = [
     # Phase 2 portal endpoints. All require an authenticated session.
     path("api/", include("accounts.urls")),
     path("api/", include("clients.urls")),
+    path("api/", include("documents.urls")),
     path(settings.ADMIN_URL, admin.site.urls),
 ]
 
