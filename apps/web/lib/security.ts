@@ -32,6 +32,12 @@ export function buildContentSecurityPolicy({ nonce, isDev, upgradeInsecure }: Cs
     "default-src 'self'",
     `script-src ${scriptSrc.join(" ")}`,
     `style-src ${styleSrc.join(" ")}`,
+    // Nonces cannot authorise style attributes, and a nonce in style-src
+    // silently disables 'unsafe-inline' for them. next/image sets
+    // style="color:transparent" and Cloudflare Turnstile sets inline styles,
+    // so style attributes are allowed explicitly while style elements stay
+    // nonce-gated.
+    "style-src-attr 'unsafe-inline'",
     "img-src 'self' blob: data: https://challenges.cloudflare.com",
     "font-src 'self'",
     "object-src 'none'",
