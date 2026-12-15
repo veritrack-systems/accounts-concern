@@ -65,7 +65,7 @@ def test_production_settings_reject_placeholder_secrets():
             "DATABASE_URL": "postgres://db.invalid/app",
             "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
             "BFF_SHARED_SECRET": "x" * 32,
-            "FIELD_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+            "FIELD_ENCRYPTION_KEY": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
             "R2_BUCKET": "private-documents",
             "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
             "R2_ACCESS_KEY_ID": "access-key-id",
@@ -73,6 +73,7 @@ def test_production_settings_reject_placeholder_secrets():
             "WEBAUTHN_RP_ID": "portal.example.test",
             "WEBAUTHN_ORIGINS": "https://portal.example.test",
             "ADMIN_URL": "manage-internal/",
+        "PORTAL_BASE_URL": "https://portal.example.test",
             "RESEND_API_KEY": "re_test_key",
             "DEFAULT_FROM_EMAIL": "website@example.com",
         }

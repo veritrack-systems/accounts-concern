@@ -14,6 +14,21 @@ from clients.models import Client, ClientMembership, StaffAssignment
 RESTRICTED_ROLE = os.environ.get("RLS_ROLE", "portal_restricted")
 
 
+@pytest.fixture(autouse=True)
+def _isolate_throttle_state():
+    """Clear DRF's throttle counters between tests.
+
+    The throttle cache is process-wide, so logins in one test would otherwise
+    count against the next and produce 429s that depend on test order. The
+    contact rate limit is stored in the database and is unaffected.
+    """
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()
+
+
 @pytest.fixture
 def api_client():
     return DjangoTestClient()  # not clients.models.Client

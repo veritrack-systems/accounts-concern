@@ -10,7 +10,8 @@ import logging
 
 from django.db import transaction
 from django.utils import timezone
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
@@ -21,6 +22,7 @@ from clients.tenancy import PartnerPermission, StaffPermission
 
 from . import passkeys as passkey_service
 from .auth import (
+    BOOTSTRAP_SESSION_KEY,
     CHALLENGE_SESSION_KEY,
     LoginBlocked,
     authenticate_and_login,
@@ -56,6 +58,50 @@ from .services import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class EnrolmentPermission(BasePermission):
+    """Allow an authenticated user, or a password-only bootstrap session.
+
+    A staff account with no second factor cannot hold a portal session, but it
+    still has to reach the enrolment endpoints or it can never gain one. The
+    bootstrap session therefore authorises these four views and nothing else.
+    CSRF is enforced explicitly because DRF's SessionAuthentication only does so
+    for a session-authenticated user, and a bootstrap session is not one.
+    """
+
+    message = "Sign in to continue."
+
+    def has_permission(self, request, view) -> bool:
+        user = request.user
+        if user is not None and user.is_authenticated:
+            if not user.is_active:
+                return False
+            request.enrolment_user = user
+            return True
+
+        bootstrap_pk = request.session.get(BOOTSTRAP_SESSION_KEY)
+        if not bootstrap_pk:
+            return False
+        user = User.objects.filter(pk=bootstrap_pk, is_active=True).first()
+        if user is None:
+            request.session.pop(BOOTSTRAP_SESSION_KEY, None)
+            return False
+        # This path is anonymous to DRF, so apply Django's CSRF check by hand.
+        SessionAuthentication().enforce_csrf(request)
+        request.enrolment_user = user
+        return True
+
+
+def _enrolment_user(request) -> User:
+    return request.enrolment_user
+
+
+def _finish_enrolment(request, user: User) -> None:
+    """Drop the bootstrap session and establish a real one."""
+    request.session.pop(BOOTSTRAP_SESSION_KEY, None)
+    login_without_password(request, user)
+
 
 class LoginThrottle(SimpleRateThrottle):
     scope = "login"
@@ -118,9 +164,13 @@ class LoginView(APIView):
             return Response({"status": "error", "detail": blocked.reason}, status=blocked.status)
 
         if mfa_required:
-            return Response(
-                {"status": "mfa_required", "methods": _mfa_methods(user)}, status=200
-            )
+            if user.has_mfa:
+                return Response(
+                    {"status": "mfa_required", "methods": _mfa_methods(user)}, status=200
+                )
+            # Password accepted, no factor yet. The session can reach only the
+            # enrolment endpoints; the client must send the user there.
+            return Response({"status": "enrolment_required"}, status=200)
         return Response({"status": "ok", "user": _user_payload(user)})
 
 
@@ -131,13 +181,26 @@ class LogoutView(APIView):
 
 
 class SessionView(APIView):
+    # Global default is IsAuthenticated, but this endpoint must also report the
+    # status of a pending challenge or bootstrap session, neither of which is an
+    # authenticated Django user. It only ever returns the caller's own state.
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+
     def get(self, request):
+        # Pending sessions never pass through django_login, so request.user is
+        # anonymous for them. Check the session markers before the auth check,
+        # or every pending state would read as "not signed in".
+        user_pk = request.session.get(CHALLENGE_SESSION_KEY)
+        if user_pk and User.objects.filter(pk=user_pk, is_active=True).exists():
+            return Response({"status": "mfa_required"}, status=200)
+        bootstrap_pk = request.session.get(BOOTSTRAP_SESSION_KEY)
+        if bootstrap_pk and User.objects.filter(pk=bootstrap_pk, is_active=True).exists():
+            return Response({"status": "enrolment_required"}, status=200)
+
         user = request.user
         if not user.is_authenticated or not user.is_active:
             return Response({"status": "error", "detail": "Not signed in."}, status=401)
-        if str(user.pk) == request.session.get(CHALLENGE_SESSION_KEY):
-            # A pending second-factor challenge is not a usable portal session.
-            return Response({"status": "mfa_required"}, status=200)
         return Response({"status": "ok", "user": _user_payload(user)})
 
 
@@ -318,20 +381,22 @@ class PasskeyLoginFinishView(APIView):
 
 
 class PasskeyRegisterStartView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [EnrolmentPermission]
 
     def post(self, request):
-        options_json, challenge = passkey_service.registration_options(request.user)
+        user = _enrolment_user(request)
+        options_json, challenge = passkey_service.registration_options(user)
         request.session["passkey_reg_challenge"] = challenge
         return Response({"status": "ok", "options": passkey_service.options_as_dict(options_json)})
 
 
 class PasskeyRegisterFinishView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [EnrolmentPermission]
 
     def post(self, request):
         serializer = PasskeyRegisterFinishSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        user = _enrolment_user(request)
         challenge = request.session.pop("passkey_reg_challenge", "")
         if not challenge:
             return Response({"status": "error", "detail": "Start again."}, status=400)
@@ -344,15 +409,18 @@ class PasskeyRegisterFinishView(APIView):
         from .services import store_passkey
 
         passkey = store_passkey(
-            request.user, verification, label=serializer.validated_data.get("label", "")
+            user, verification, label=serializer.validated_data.get("label", "")
         )
         record(
             action=AuditAction.PASSKEY_ADDED,
             request=request,
-            actor=request.user,
+            actor=user,
             object_type="passkey",
             object_id=passkey.pk,
         )
+        # A first passkey is a second factor, so it also completes bootstrap.
+        user.refresh_mfa_enabled()
+        _finish_enrolment(request, user)
         return Response({"status": "ok", "id": str(passkey.pk)}, status=201)
 
 
@@ -395,39 +463,44 @@ class PasskeyRemoveView(APIView):
 
 
 class TotpEnrollStartView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [EnrolmentPermission]
 
     def post(self, request):
-        if request.user.totp_confirmed:
+        user = _enrolment_user(request)
+        if user.totp_confirmed:
             return Response(
                 {"status": "error", "detail": "An authenticator is already enrolled."}, status=409
             )
         secret = new_totp_secret()
-        request.user.totp_secret = secret
-        request.user.totp_confirmed = False
-        request.user.save(update_fields=["totp_secret_encrypted", "totp_confirmed"])
+        user.totp_secret = secret
+        user.totp_confirmed = False
+        user.save(update_fields=["totp_secret_encrypted", "totp_confirmed"])
         return Response(
             {
                 "status": "ok",
                 "secret": secret,
-                "otpauth_url": totp_provisioning_uri(request.user, secret),
+                "otpauth_url": totp_provisioning_uri(user, secret),
             }
         )
 
 
 class TotpEnrollConfirmView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [EnrolmentPermission]
     throttle_classes = [MfaThrottle]
 
     def post(self, request):
         serializer = TotpEnrollSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = request.user
+        user = _enrolment_user(request)
         if user.totp_confirmed:
             return Response({"status": "error", "detail": "Already enrolled."}, status=409)
         if not verify_totp(user, serializer.validated_data["code"]):
             return Response({"status": "error", "detail": "That code is not valid."}, status=400)
         user.totp_confirmed = True
+        # totp_confirmed must be written: refresh_mfa_enabled() only saves
+        # mfa_enabled, so without this the account stayed unconfirmed and could
+        # never log in again, despite being told enrolment succeeded.
+        user.save(update_fields=["totp_confirmed"])
         user.refresh_mfa_enabled()
         recovery = generate_recovery_codes(user)
         record(
@@ -438,6 +511,8 @@ class TotpEnrollConfirmView(APIView):
             object_id=user.pk,
             metadata={"method": "totp"},
         )
+        # Enrolment is complete: promote the bootstrap session to a real one.
+        _finish_enrolment(request, user)
         return Response({"status": "ok", "recovery_codes": recovery}, status=201)
 
 

@@ -9,7 +9,7 @@ from django.contrib.auth.hashers import check_password
 from django.test import Client
 from django.utils import timezone
 
-from accounts.models import AccountToken, Passkey, RecoveryCode, User
+from accounts.models import AccountToken, Passkey, RecoveryCode, Role, User
 from accounts.services import (
     generate_recovery_codes,
     issue_token,
@@ -43,6 +43,32 @@ def test_no_public_signup_route_exists():
 
 
 # --- invitation ------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_partner_can_invite_a_partner(api_client, partner):
+    """PARTNER was absent from the serializer's choices, so the view's
+    "only a partner can invite a partner" check could never be reached."""
+    api_client.force_login(partner)
+    response = api_client.post(
+        "/api/users/invite/",
+        {"email": "newpartner@example.com", "name": "New Partner", "role": "partner"},
+        content_type="application/json",
+    )
+    assert response.status_code == 201
+    assert User.objects.get(email="newpartner@example.com").role == Role.PARTNER
+
+
+@pytest.mark.django_db
+def test_non_partner_cannot_invite_a_partner(api_client, staff):
+    api_client.force_login(staff)
+    response = api_client.post(
+        "/api/users/invite/",
+        {"email": "wannabe@example.com", "name": "Not A Partner", "role": "partner"},
+        content_type="application/json",
+    )
+    assert response.status_code == 403
+    assert not User.objects.filter(email="wannabe@example.com").exists()
 
 
 @pytest.mark.django_db
@@ -194,6 +220,12 @@ def test_csrf_is_enforced_on_unsafe_methods(client_user):
 
 @pytest.mark.django_db
 def test_staff_cannot_use_portal_with_password_alone(api_client, staff):
+    """No factor means no portal usage, but the account is steered to enrolment.
+
+    This used to answer 403 and leave the account with no way to enrol at all.
+    The response is now 200 with ``enrolment_required``, and the session it
+    creates cannot reach portal data.
+    """
     staff.totp_confirmed = False
     staff.totp_secret_encrypted = ""
     staff.mfa_enabled = False
@@ -203,8 +235,11 @@ def test_staff_cannot_use_portal_with_password_alone(api_client, staff):
         {"email": staff.email, "password": "correct-horse-battery"},
         content_type="application/json",
     )
-    assert response.status_code == 403
+    assert response.status_code == 200
+    assert response.json()["status"] == "enrolment_required"
+    # No usable portal session exists, and portal data stays unreachable.
     assert api_client.session.get("_auth_user_id") is None
+    assert api_client.get("/api/me/").status_code in (401, 403)
 
 
 @pytest.mark.django_db

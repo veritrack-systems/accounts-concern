@@ -38,7 +38,7 @@ def test_health_is_open_without_the_bff_header(settings):
 
 
 def test_encryption_round_trip(settings):
-    settings.FIELD_ENCRYPTION_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+    settings.FIELD_ENCRYPTION_KEY = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
     encryption.reset_encryption_cache()
     ciphertext = encryption.encrypt_text("sensitive value")
     assert ciphertext != "sensitive value"
@@ -70,7 +70,7 @@ def test_missing_key_is_a_hard_error(settings):
     encryption.reset_encryption_cache()
     with pytest.raises(encryption.EncryptionConfigurationError):
         encryption.encrypt_text("x")
-    settings.FIELD_ENCRYPTION_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+    settings.FIELD_ENCRYPTION_KEY = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
     encryption.reset_encryption_cache()
 
 

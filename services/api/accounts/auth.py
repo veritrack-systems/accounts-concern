@@ -20,6 +20,12 @@ from .services import is_locked, register_failure, register_success
 
 CHALLENGE_SESSION_KEY = "mfa_challenge_user"
 
+# Set for a staff account that proved its password but has no second factor yet.
+# It allows only the enrolment endpoints, so a new invitee can add an
+# authenticator without ever holding a usable portal session. Cleared the moment
+# a factor is confirmed, and rejected everywhere else by ``can_use_portal``.
+BOOTSTRAP_SESSION_KEY = "mfa_enrolment_user"
+
 
 class LoginBlocked(Exception):
     """Login refused for a reason that is safe to show the user."""
@@ -76,18 +82,21 @@ def authenticate_and_login(request, *, email: str, password: str) -> tuple[User,
     # leaves an authenticated session behind nothing but a pending challenge.
     if _needs_mfa(user):
         if not (user.totp_confirmed or user.passkeys.exists()):
+            # A correct password, but no factor yet. Hand back a bootstrap
+            # session that reaches the enrolment endpoints and nothing else.
+            # Without it a new invitee can never enrol: the enrolment views
+            # require a session, and a staff session requires a factor.
             record(
-                action=AuditAction.LOGIN_FAILED,
+                action=AuditAction.LOGIN_SUCCEEDED,
                 request=request,
                 actor=user,
                 object_type="user",
                 object_id=user.pk,
-                metadata={"reason": "mfa_not_enrolled"},
+                metadata={"role": user.role, "stage": "enrolment"},
             )
-            raise LoginBlocked(
-                "Enrol a passkey or authenticator before you can use the portal.",
-                status=403,
-            )
+            request.session[BOOTSTRAP_SESSION_KEY] = str(user.pk)
+            request.session.cycle_key()
+            return user, True
         register_success(user, request)
         request.session[CHALLENGE_SESSION_KEY] = str(user.pk)
         request.session.cycle_key()

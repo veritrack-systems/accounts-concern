@@ -17,7 +17,7 @@ def production_env(**overrides: str | None) -> dict[str, str]:
         "DATABASE_URL": "postgres://db.invalid/app",
         "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
         "BFF_SHARED_SECRET": "x" * 32,
-        "FIELD_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        "FIELD_ENCRYPTION_KEY": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
         "R2_BUCKET": "private-documents",
         "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
         "R2_ACCESS_KEY_ID": "access-key-id",
@@ -25,6 +25,7 @@ def production_env(**overrides: str | None) -> dict[str, str]:
         "WEBAUTHN_RP_ID": "portal.example.test",
         "WEBAUTHN_ORIGINS": "https://portal.example.test",
         "ADMIN_URL": "manage-internal/",
+        "PORTAL_BASE_URL": "https://portal.example.test",
         "RESEND_API_KEY": "re_test_key",
         "DEFAULT_FROM_EMAIL": "website@example.com",
     }
@@ -82,3 +83,60 @@ def test_rejection_names_the_offending_entry():
             production_env(ALLOWED_HOSTS="https://accounts-concern.onrender.com")
         )
     assert "accounts-concern.onrender.com" in str(raised.value)
+
+
+def test_rejects_the_published_development_encryption_key():
+    """The dev fallback key is in the repo, so ciphertext under it is public."""
+    with pytest.raises(RuntimeError, match="development fallback key"):
+        assert_production_settings(
+            production_env(FIELD_ENCRYPTION_KEY="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+        )
+
+
+def test_rejects_the_development_key_anywhere_in_a_rotation_list():
+    with pytest.raises(RuntimeError, match="development fallback key"):
+        assert_production_settings(
+            production_env(
+                FIELD_ENCRYPTION_KEY=(
+                    "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
+                    ",MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+                )
+            )
+        )
+
+
+def test_accepts_a_rotation_list_of_real_keys():
+    assert_production_settings(
+        production_env(
+            FIELD_ENCRYPTION_KEY=(
+                "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
+                ",AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+            )
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (None, "Set PORTAL_BASE_URL"),
+        ("", "Set PORTAL_BASE_URL"),
+        ("   ", "Set PORTAL_BASE_URL"),
+        ("http://www.example.com", "https"),
+        ("https://www.example.com/", "must not end with a slash"),
+        ("http://127.0.0.1:3000", "https"),
+        ("https://localhost:3000", "not localhost"),
+    ],
+)
+def test_rejects_a_portal_base_url_that_would_break_email_links(value, message):
+    """Every invite and reset link is built from PORTAL_BASE_URL.
+
+    Unset it silently falls back to http://127.0.0.1:3000, which sends every
+    recipient a link to their own machine.
+    """
+    with pytest.raises(RuntimeError, match=message):
+        assert_production_settings(production_env(PORTAL_BASE_URL=value))
+
+
+def test_accepts_a_public_https_portal_base_url():
+    assert_production_settings(production_env(PORTAL_BASE_URL="https://www.acconcern.com"))

@@ -13,7 +13,7 @@ import {
 import { TextField } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 
-type Stage = "credentials" | "mfa" | "recovery";
+type Stage = "credentials" | "mfa" | "recovery" | "enrol";
 
 export function PortalSignIn() {
   const router = useRouter();
@@ -44,7 +44,11 @@ export function PortalSignIn() {
       await getCsrf();
       if (stage === "credentials") {
         const result = await login(email, password);
-        if (result.status === "mfa_required") {
+        if (result.status === "enrolment_required") {
+          // Password accepted but no second factor exists yet. The session can
+          // reach only the enrolment endpoints, so send the user there.
+          router.push("/portal/enrol");
+        } else if (result.status === "mfa_required") {
           setMethods(result.methods ?? []);
           setStage("mfa");
         } else {
@@ -69,8 +73,11 @@ export function PortalSignIn() {
     setSummary(null);
     try {
       const result = await loginWithPasskey(email || undefined);
-      if (result.status === "ok") router.push("/portal");
-      else {
+      if (result.status === "ok") {
+        router.push("/portal");
+      } else if (result.status === "enrolment_required") {
+        router.push("/portal/enrol");
+      } else {
         setMethods(result.methods ?? []);
         setStage("mfa");
       }

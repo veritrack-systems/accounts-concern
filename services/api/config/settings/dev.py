@@ -1,4 +1,17 @@
+import os
+
 from .base import *  # noqa: F403
+
+# Refuse to serve this module from a deployed host. It enables DEBUG, relaxes
+# the secure-cookie and TLS settings, and falls back to a public encryption key.
+# When DJANGO_SETTINGS_MODULE was pointed here by mistake, the service ran with
+# DEBUG=True until Django answered every request with HTTP 400, and real MFA
+# enrollments were written under a key that every reader of this repo knows.
+if os.environ.get("RENDER") or os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
+    raise RuntimeError(
+        "config.settings.dev is running on Render. Set "
+        "DJANGO_SETTINGS_MODULE=config.settings.prod on the service."
+    )
 
 DEBUG = True
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"

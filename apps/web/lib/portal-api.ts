@@ -30,7 +30,8 @@ export type PortalUser = {
 
 export type SessionResult =
   | { status: "ok"; user: PortalUser }
-  | { status: "mfa_required"; methods?: string[] };
+  | { status: "mfa_required"; methods?: string[] }
+  | { status: "enrolment_required" };
 
 function csrfFromCookie(): string | null {
   if (typeof document === "undefined") return null;
@@ -106,7 +107,7 @@ export function getSession(): Promise<SessionResult> {
 }
 
 export function login(email: string, password: string): Promise<SessionResult> {
-  return request<SessionResult & { status: "ok" | "mfa_required" }>("auth/login/", {
+  return request<SessionResult & { status: "ok" | "mfa_required" | "enrolment_required" }>("auth/login/", {
     method: "POST",
     body: { email, password },
   });

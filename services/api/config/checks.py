@@ -9,6 +9,10 @@ from config.mail import assert_production_email
 
 TURNSTILE_TEST_SECRET = "1x0000000000000000000000000000000AA"
 
+# The key config/settings/dev.py falls back to. It is published in this repo, so
+# ciphertext written under it is effectively public. Production must never use it.
+DEV_FALLBACK_ENCRYPTION_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+
 # A Django host entry: an optional leading dot for a wildcard subdomain, then
 # labels of letters, digits and hyphens. No scheme, port, path or whitespace.
 _LABEL = r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?"
@@ -68,6 +72,13 @@ def _assert_encryption_key(env: Mapping[str, str]) -> None:
         part = part.strip()
         if not part:
             continue
+        if part == DEV_FALLBACK_ENCRYPTION_KEY:
+            raise RuntimeError(
+                "FIELD_ENCRYPTION_KEY is the development fallback key, which is "
+                "published in this repository. Generate a real one with: "
+                "python -c \"import base64, os; "
+                'print(base64.urlsafe_b64encode(os.urandom(32)).decode())"'
+            )
         try:
             decoded = base64.urlsafe_b64decode(part.encode())
         except (binascii.Error, ValueError) as error:
@@ -110,6 +121,27 @@ def _assert_passkeys(env: Mapping[str, str]) -> None:
             raise RuntimeError("WEBAUTHN_ORIGINS must be HTTPS origins.")
 
 
+def _assert_portal_base_url(env: Mapping[str, str]) -> None:
+    """Every invite, reset and verification email builds its link from this.
+
+    Unset, it silently falls back to http://127.0.0.1:3000, so recipients get a
+    link pointing at their own machine. That looks like a broken email, not a
+    misconfiguration, so it fails boot instead.
+    """
+    raw = env.get("PORTAL_BASE_URL", "").strip()
+    if not raw:
+        raise RuntimeError(
+            "Set PORTAL_BASE_URL to the public portal origin, for example "
+            "https://www.example.com. Invite and reset emails are built from it."
+        )
+    if not raw.startswith("https://"):
+        raise RuntimeError("PORTAL_BASE_URL must use https.")
+    if raw.endswith("/"):
+        raise RuntimeError("PORTAL_BASE_URL must not end with a slash.")
+    if "127.0.0.1" in raw or "localhost" in raw:
+        raise RuntimeError("PORTAL_BASE_URL must be the public origin, not localhost.")
+
+
 def assert_production_settings(env: Mapping[str, str]) -> None:
     secret_key = env.get("DJANGO_SECRET_KEY", "").strip()
     if len(secret_key) < 32:
@@ -130,4 +162,5 @@ def assert_production_settings(env: Mapping[str, str]) -> None:
     _assert_encryption_key(env)
     _assert_storage(env)
     _assert_passkeys(env)
+    _assert_portal_base_url(env)
     assert_production_email(env)

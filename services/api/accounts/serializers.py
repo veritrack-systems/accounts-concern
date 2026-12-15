@@ -81,7 +81,11 @@ class UserSerializer(serializers.ModelSerializer):
 class InviteSerializer(serializers.Serializer):
     email = serializers.EmailField()
     name = serializers.CharField(max_length=120)
-    role = serializers.ChoiceField(choices=[Role.MANAGER, Role.STAFF, Role.CLIENT])
+    # PARTNER is listed so the view's "only a partner can invite a partner"
+    # check is reachable; otherwise the field rejected it before that ran.
+    role = serializers.ChoiceField(
+        choices=[Role.PARTNER, Role.MANAGER, Role.STAFF, Role.CLIENT]
+    )
 
     def validate_email(self, value: str) -> str:
         value = value.strip().lower()

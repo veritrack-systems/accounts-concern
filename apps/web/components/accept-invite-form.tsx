@@ -11,6 +11,7 @@ export function AcceptInviteForm({ token }: { token: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -18,12 +19,27 @@ export function AcceptInviteForm({ token }: { token: string }) {
     setError(null);
     try {
       await acceptInvite(token, password);
-      router.push("/portal/login");
+      setDone(true);
     } catch (err) {
       setError(err instanceof PortalError ? err.detail : "That link is invalid or has expired.");
     } finally {
       setBusy(false);
     }
+  }
+
+  if (done) {
+    return (
+      <div className="mt-6 space-y-4 rounded-2xl border border-midnight/10 bg-white p-6">
+        <h2 className="font-serif text-xl text-burgundy-deep">Password set</h2>
+        <p className="text-sm leading-relaxed text-muted">
+          Sign in with your email and the password you just chose. Staff accounts are then asked
+          to add an authenticator before the portal opens.
+        </p>
+        <Button type="button" className="w-full" onClick={() => router.push("/portal/login")}>
+          Continue to sign in
+        </Button>
+      </div>
+    );
   }
 
   return (

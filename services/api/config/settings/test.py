@@ -27,7 +27,7 @@ if DATABASE_URL:
 
 # A fixed, non-secret test key. Tests that need a real MultiFernet rotation
 # set their own value with ``override_settings``.
-FIELD_ENCRYPTION_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+FIELD_ENCRYPTION_KEY = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
 # Tests exercise the BFF header separately. Keeping it empty lets the
 # Django test client reach views directly, matching Phase 1 tests.
 BFF_SHARED_SECRET = ""
