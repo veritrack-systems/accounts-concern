@@ -1,55 +1,85 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { PropertyCard } from "@/components/property-card";
 import { Button } from "@/components/ui/button";
-import { propertyListings } from "@/config/properties";
+import { listingPhotos, propertyListings } from "@/config/properties";
 
 export const metadata: Metadata = {
   title: "Property opportunities",
-  description: "Explore residential, commercial and investment property opportunities and enquire with our team.",
+  description:
+    "Explore residential, commercial and investment property opportunities in Accra, with photographs, locations and asking prices, and enquire with our team.",
   alternates: { canonical: "/properties" },
 };
 
 export default function PropertiesPage() {
+  const featured = propertyListings[0];
+  const featuredPhotos = featured ? listingPhotos(featured).length : 0;
+
   return (
     <>
       <PageHeader
         eyebrow="Investment in properties"
         title="Property opportunities"
-        lede="Explore residential, commercial and investment properties, or tell us what you’re looking for."
+        lede="Explore residential, commercial and investment properties in and around Accra, or tell us what you’re looking for."
       />
+
       <section className="site-container section-space" aria-label="Property listings">
         {propertyListings.length ? (
-          <ul className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
-            {propertyListings.map((listing) => (
-              <li key={listing.slug} className="flex flex-col border border-line bg-white">
-                <div className="relative aspect-[4/3] overflow-hidden bg-parchment">
-                  <Image
-                    src={listing.image.src}
-                    alt={listing.image.alt}
-                    fill
-                    sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                    className="object-cover"
-                  />
+          <>
+            <div className="property-index-intro">
+              <div>
+                <p className="eyebrow">Current opportunities</p>
+                <h2 className="section-heading">Houses now available in Accra</h2>
+                <p>
+                  Every listing shows the asking price, location and photographs supplied to us. Enquire to
+                  confirm availability and arrange a viewing.
+                </p>
+              </div>
+              <dl className="property-index-stats">
+                <div>
+                  <dt>Listings</dt>
+                  <dd>{propertyListings.length}</dd>
                 </div>
-                <div className="flex flex-1 flex-col items-start p-6">
-                  <p className="text-sm font-semibold text-burgundy">{listing.category}</p>
-                  <h2 className="mt-2 font-serif text-2xl text-burgundy-deep">{listing.title}</h2>
-                  <p className="mt-1 text-sm font-semibold text-muted">{listing.location}</p>
-                  <p className="mb-6 mt-4 leading-relaxed text-muted">{listing.description}</p>
-                  <Button
-                    href={`/contact?property=${encodeURIComponent(listing.slug)}`}
-                    variant="outline"
-                    className="mt-auto"
-                  >
-                    Enquire<span className="sr-only"> about {listing.title}</span>
-                    <ArrowUpRight className="size-4" aria-hidden="true" />
-                  </Button>
+                <div>
+                  <dt>Photos of the Weija house</dt>
+                  <dd>{featuredPhotos}</dd>
                 </div>
-              </li>
-            ))}
-          </ul>
+                <div>
+                  <dt>Prices quoted</dt>
+                  <dd>USD</dd>
+                </div>
+              </dl>
+            </div>
+
+            <ul className="property-grid">
+              {propertyListings.map((listing, index) => (
+                <li key={listing.slug} className={index === 0 ? "property-grid-featured" : undefined}>
+                  <PropertyCard listing={listing} featured={index === 0} />
+                </li>
+              ))}
+            </ul>
+
+            <p className="property-index-note">
+              Asking prices are quoted in US dollars as supplied by the property owners. Availability,
+              measurements and terms are confirmed on enquiry.
+            </p>
+
+            <div className="property-assist">
+              <div>
+                <p className="eyebrow">Looking for something else</p>
+                <h2 className="section-heading">Land, stores, warehouses and completed buildings</h2>
+                <p>
+                  We also handle residential and commercial land, stores, warehouses and partly completed
+                  buildings at other locations. Tell us what you need and we will help you find it.
+                </p>
+              </div>
+              <Button href="/contact" className="shrink-0">
+                Tell us what you need
+                <ArrowUpRight className="size-4" aria-hidden="true" />
+              </Button>
+            </div>
+          </>
         ) : (
           <div className="mx-auto max-w-2xl border border-line bg-white px-6 py-10 text-center sm:px-12">
             <h2 className="font-serif text-3xl text-burgundy-deep">No properties are listed at the moment</h2>

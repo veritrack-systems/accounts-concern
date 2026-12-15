@@ -28,3 +28,4 @@ staticfiles/
 .DS_Store
 *.log
 .vercel
+services/api/.private-media/

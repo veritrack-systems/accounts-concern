@@ -11,9 +11,12 @@ export function FirmJsonLd({ nonce }: { nonce: string }) {
     url: origin,
     email: firm.email,
     telephone: firm.phoneE164,
-    contactPoint: contactLines.map(line => ({
-      "@type": "ContactPoint", telephone: line.phoneE164, contactType: "customer service",
-    })),
+    contactPoint: [
+      ...contactLines.map(line => ({
+        "@type": "ContactPoint", telephone: line.phoneE164, contactType: "customer service", email: firm.email,
+      })),
+      { "@type": "ContactPoint", email: firm.supportEmail, contactType: "customer support" },
+    ],
     image: `${origin}/opengraph-image`,
     address: {
       "@type": "PostalAddress",

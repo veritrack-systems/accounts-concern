@@ -95,12 +95,7 @@ print(json.dumps({
             "WEBAUTHN_RP_ID": "portal.example.test",
             "WEBAUTHN_ORIGINS": "https://portal.example.test",
             "ADMIN_URL": "manage-internal/",
-            "EMAIL_HOST": "smtp.invalid",
-            "EMAIL_PORT": "587",
-            "EMAIL_HOST_USER": "apikey",
-            "EMAIL_HOST_PASSWORD": "secret-value",
-            "EMAIL_USE_TLS": "true",
-            "EMAIL_TIMEOUT": "10",
+            "RESEND_API_KEY": "re_test_key",
             "DEFAULT_FROM_EMAIL": "website@example.com",
         },
     )

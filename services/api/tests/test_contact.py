@@ -6,7 +6,7 @@ from django.core import mail
 from django.test import Client
 from django.utils import timezone
 
-from contact.firm import firm_email, load_firm
+from contact.firm import consultation_recipients, enquiry_recipients, load_firm
 from contact.models import Enquiry, RateHit
 from contact.security import hash_ip
 from contact.services import accra_today
@@ -68,14 +68,20 @@ def test_email_failure_keeps_the_enquiry_and_returns_502(client):
     assert "smtp down" not in response.content.decode()
 
 
+def test_contact_recipients_follow_the_public_routing():
+    firm = load_firm()
+    assert enquiry_recipients() == [firm["email"], firm["consultationsEmail"]]
+    assert consultation_recipients() == [firm["consultationsEmail"]]
+
+
 @pytest.mark.django_db
-def test_contact_delivers_to_the_firm_inbox(client):
+def test_contact_delivers_to_both_enquiry_inboxes(client):
     response = client.post("/api/contact/", contact_payload(), content_type="application/json")
     assert response.status_code == 201
     assert response.json()["status"] == "accepted"
     assert Enquiry.objects.filter(kind=Enquiry.Kind.CONTACT).count() == 1
     assert len(mail.outbox) == 1
-    assert mail.outbox[0].to == [firm_email()]
+    assert mail.outbox[0].to == enquiry_recipients()
     assert mail.outbox[0].reply_to == ["sender@example.com"]
     assert "@" in load_firm()["email"]
 
@@ -151,7 +157,7 @@ def test_booking_request(client, topic):
     assert enquiry.mode == "video"
     assert enquiry.topic == topic
     assert mail.outbox[0].subject == "Consultation request"
-    assert mail.outbox[0].to == [firm_email()]
+    assert mail.outbox[0].to == consultation_recipients()
 
 
 @pytest.mark.django_db

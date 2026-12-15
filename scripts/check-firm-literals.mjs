@@ -29,7 +29,7 @@ const SKIP_DIRS = new Set([
 
 const SKIP_FILES = new Set(["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "uv.lock", ".env", ".env.local"]);
 
-const KEYS = ["name", "tagline", "email", "phone", "phoneE164", "url", "street", "postalAddress"];
+const KEYS = ["name", "tagline", "email", "consultationsEmail", "supportEmail", "phone", "phoneE164", "url", "street", "postalAddress"];
 
 /**
  * @param {string} source

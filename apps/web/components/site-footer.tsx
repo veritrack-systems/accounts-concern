@@ -16,7 +16,9 @@ export function SiteFooter() {
         <span className="block">{firm.address.street}</span>
         <span className="mt-3 block">{firm.address.postalAddress}</span>
         {contactLines.map(line => <a key={line.label} className="mt-3 block" href={`tel:${line.phoneE164}`}>{line.phone} <span className="text-xs">· {line.label}</span></a>)}
-        <a className="mt-3 block" href={`mailto:${firm.email}`}>{firm.email}</a>
+        <a className="mt-3 block" href={`mailto:${firm.email}`}>{firm.email} <span className="text-xs">· Enquiries</span></a>
+        <a className="mt-2 block" href={`mailto:${firm.consultationsEmail}`}>{firm.consultationsEmail} <span className="text-xs">· Consultations</span></a>
+        <a className="mt-2 block" href={`mailto:${firm.supportEmail}`}>{firm.supportEmail} <span className="text-xs">· Help</span></a>
         <a className="mt-4 inline-flex items-center gap-2" href={whatsappUrl} target="_blank" rel="noopener noreferrer">Chat on WhatsApp <ArrowUpRight className="size-3" aria-hidden="true" /></a>
       </address></div>
     </div>

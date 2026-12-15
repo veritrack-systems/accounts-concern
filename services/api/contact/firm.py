@@ -8,5 +8,12 @@ def load_firm() -> dict[str, str]:
     return _load_firm()
 
 
-def firm_email() -> str:
-    return load_firm()["email"]
+def enquiry_recipients() -> list[str]:
+    """General website enquiries go to both public enquiry inboxes."""
+    firm = load_firm()
+    return [firm["email"], firm["consultationsEmail"]]
+
+
+def consultation_recipients() -> list[str]:
+    """Consultation requests go to the consultations inbox."""
+    return [load_firm()["consultationsEmail"]]

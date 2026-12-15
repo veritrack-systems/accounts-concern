@@ -103,7 +103,7 @@ export function BookingForm({ nonce, minDate, maxDate, initialTopic = "" }: { no
           {formError?.unavailable && (
             <>
               {" If your enquiry is urgent, "}
-              <a href={`mailto:${firm.email}`} className="underline underline-offset-2">email us</a>.
+              <a href={`mailto:${firm.consultationsEmail}`} className="underline underline-offset-2">email us</a>.
             </>
           )}
         </div>

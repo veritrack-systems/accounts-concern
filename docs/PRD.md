@@ -31,7 +31,7 @@ Browser ── TLS ──> Vercel (Next.js 15.5, React 19, TypeScript, App Route
                     │  Postgres: Neon, free tier (pooled URL at runtime, direct URL for migrate)
                     │  Jobs, when a later phase adds them: django-q2 or a Render cron
                     │  Object storage, from Phase 2: Cloudflare R2 (S3 API, SSE + envelope encryption)
-                    │  Email: Resend or Brevo, SPF + DKIM + DMARC on the firm domain
+                    │  Email: Resend, SPF + DKIM + DMARC on the firm domain
                     ▼
           Connector layer ── QuickBooks Online (OAuth 2.0) / Xero / Sage / CSV
 ```
@@ -171,7 +171,7 @@ Estimates below are the ones already recorded in [docs/DEPLOYMENT.md](DEPLOYMENT
 | Render | One web service, `plan: free` in `infra/render.yaml`. The free service sleeps. The blueprint creates no database | Starter web at about $7 / month for an always-on API, as a separate approval. Leave `plan: free` in git until that change is approved |
 | Neon Postgres | Free tier. It does not expire after 30 days. 100 CU-hours and 1 GB of storage per project, scale to zero after 5 minutes | Launch only if a free limit is hit, and only with approval. Launch has no monthly minimum |
 | Cloudflare R2 | 10 GB free, no egress fee. Not created in Phase 1 | When the portal stores files |
-| Email (Resend or Brevo) | Free tier (Resend about 3,000 / month, Brevo about 300 / day) | When volume exceeds the free cap |
+| Email (Resend) | Free tier (about 3,000 / month, 100 / day) | When volume exceeds the free cap |
 | Domain and Cloudflare DNS / WAF | The site is already on the origin in `firm.url`. DNS and Turnstile are Cloudflare's free plan | A further domain, or Cloudflare Pro, needs its own approval |
 | Sentry | Free developer tier, after the SDK is merged | A paid plan needs approval |
 | Intuit developer | Free sandbox | Production app review in Phase 3, after approval |

@@ -135,15 +135,14 @@ Restore drill, before calling production ready, and again each quarter:
 2. New → Blueprint. Point it at this repository and at `infra/render.yaml`.
 3. The file creates one resource: web service `accounts-concern-api`, Python, **free** plan, root directory `services/api`. It does not create a database.
 4. Put the service in the **same region as the Neon project**. Frankfurt on Render matches Neon AWS eu-central-1. Confirm the region list in the dashboard.
-5. The blueprint sets `PYTHON_VERSION` `3.12.3`, `DJANGO_SETTINGS_MODULE` `config.settings.prod`, `WEB_CONCURRENCY` `2`, `ADMIN_URL` `manage-internal/`, `EMAIL_PORT` `587`, `EMAIL_USE_TLS` `true`, `EMAIL_TIMEOUT` `10`, and a generated `DJANGO_SECRET_KEY`. `DATABASE_URL` and `DIRECT_DATABASE_URL` are `sync: false` secrets. Paste them from the Neon step. `config.settings.prod` refuses to boot if `DJANGO_SECRET_KEY` is shorter than 32 characters, `ALLOWED_HOSTS` is empty, `DATABASE_URL` is empty, `TURNSTILE_SECRET_KEY` is empty or is Cloudflare's published test secret, or the SMTP settings below are missing or still pointed at localhost. Fill the `sync: false` variables before expecting a healthy service:
+5. The blueprint sets `PYTHON_VERSION` `3.12.3`, `DJANGO_SETTINGS_MODULE` `config.settings.prod`, `WEB_CONCURRENCY` `2`, `ADMIN_URL` `manage-internal/`, `RESEND_TIMEOUT` `10`, and a generated `DJANGO_SECRET_KEY`. `DATABASE_URL` and `DIRECT_DATABASE_URL` are `sync: false` secrets. Paste them from the Neon step. `config.settings.prod` refuses to boot if `DJANGO_SECRET_KEY` is shorter than 32 characters, `ALLOWED_HOSTS` is empty, `DATABASE_URL` is empty, `TURNSTILE_SECRET_KEY` is empty or is Cloudflare's published test secret, or the Resend settings below are missing. Fill the `sync: false` variables before expecting a healthy service:
    - `DATABASE_URL` — the Neon **pooled** string, including `sslmode=require` and, when Neon shows it, `channel_binding=require`.
    - `DIRECT_DATABASE_URL` — the Neon **direct** string for the same branch. The build uses it for `migrate`. If it is empty, the build falls back to `DATABASE_URL`, which is the wrong host once pooling is on. Set both.
    - `ALLOWED_HOSTS` — the hostname Render assigns, usually `accounts-concern-api.onrender.com`, with no scheme and no port. Add a custom API hostname only if you create one.
    - `TURNSTILE_SECRET_KEY` — the real secret from the Turnstile step below.
    - `BFF_SHARED_SECRET` — the same value as on Vercel.
-   - `DEFAULT_FROM_EMAIL` — a sender address on a domain the email provider has verified. `website@localhost` aborts boot.
-   - `EMAIL_HOST` — the provider's SMTP hostname, with no scheme and no port.
-   - `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` — the SMTP username and password or API key. The password is a secret; the blueprint does not contain one.
+   - `DEFAULT_FROM_EMAIL` — a sender address on the domain verified in Resend. `website@localhost` aborts boot.
+   - `RESEND_API_KEY` — the API key from the Resend dashboard. The API refuses to boot without it. Never put it in git.
 6. Build command, already in the blueprint: `pip install -r requirements.txt && python manage.py collectstatic --noinput && DATABASE_URL="${DIRECT_DATABASE_URL:-$DATABASE_URL}" python manage.py migrate`. Start command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`. Health check: `/health/`.
 7. The first successful deploy applies `contact.0001_initial` (enquiry and rate-limit tables). The reserved apps have no migrations yet. Confirm in the shell with `python manage.py showmigrations`.
 8. Open `https://<render-host>/health/`. Expect `{"status":"ok","database":"ok"}`. `/` returns the service name and the health path. There is no browser UI on this host.
@@ -161,7 +160,7 @@ The API process reads `apps/web/config/firm.ts` from the git checkout (`services
 
 ### Other services
 
-> **Needs Stephen's approval.** Buying the domain, and creating the Cloudflare account (DNS, proxy, WAF, and a Turnstile widget). Cloudflare's free plan and Turnstile have no monthly fee. The domain is about $10–15 / year for a typical `.com`. A Ghana ccTLD is priced by its registrar; check that price before approving it. Also needs approval: the email account at Resend or Brevo, even on the free tier.
+> **Needs Stephen's approval.** Buying the domain, and creating the Cloudflare account (DNS, proxy, WAF, and a Turnstile widget). Cloudflare's free plan and Turnstile have no monthly fee. The domain is about $10–15 / year for a typical `.com`. A Ghana ccTLD is priced by its registrar; check that price before approving it. Also needs approval: the email account at Resend, even on the free tier.
 
 **Domain and Cloudflare DNS / WAF.**
 
@@ -180,19 +179,18 @@ The site is already live at the origin in `firm.url`. Use the steps below to rep
 3. Put the site key on Vercel and the secret key on Render. Redeploy **both**. Turning the keys in the dashboard is not enough for the site key, because Next.js inlines `NEXT_PUBLIC_*` during `npm run build`.
 4. Submit the contact form once and confirm the challenge succeeds. Submit again with the test secret still on the server only if you are on a non-production settings module. The blueprint uses `config.settings.prod`, which will not start with the test secret.
 
-**Email.** Django's production settings select `django.core.mail.backends.smtp.EmailBackend` unless `EMAIL_BACKEND` is set to another backend. They read `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_TIMEOUT`, and `DEFAULT_FROM_EMAIL`. Production refuses to boot when the host is missing or is localhost, the port is missing, the username or password is missing, TLS and SSL are both set or both unset, the timeout is missing, or the from-address is still `website@localhost`. That check is what stops an enquiry from being stored and then returned as 502 because nothing is listening on localhost. A 502 after a healthy boot means the provider rejected the send. The enquiry row is still kept. Do not announce the site until a smoke-test email arrives.
+**Email.** Django's production settings use the Resend HTTP backend (`config.email_backends.ResendEmailBackend`). They read `RESEND_API_KEY`, `RESEND_BASE_URL` (optional, defaults to `https://api.resend.com`), `RESEND_TIMEOUT` (defaults to 10 seconds), and `DEFAULT_FROM_EMAIL`. Production refuses to boot when the API key is missing, the base URL is not HTTPS, the timeout is outside 1–60 seconds, or the from-address is still `website@localhost`. That check is what stops an enquiry from being stored and then returned as 502 because no provider is configured. A 502 after a healthy boot means Resend rejected the send; the enquiry row is still kept. Do not announce the site until a smoke-test email arrives.
 
-Either provider is enough at this volume. Pick one:
+Resend is the provider:
 
 | Provider | Free tier (estimate, Nov 2026) | When it starts costing |
 |---|---|---|
 | Resend | 3,000 emails / month, 100 / day | Pro from about $20 / month for 50,000 emails. Needs approval. |
-| Brevo | 300 emails / day, unused sends do not roll over | A paid plan only after the daily cap is a problem. Needs approval. |
 
-1. Create the account after approval. Verify the sending domain. Copy the SPF and DKIM records the provider shows into Cloudflare. Do not invent the record values.
+1. Create the account after approval. Verify the sending domain. Copy the SPF and DKIM records Resend shows into Cloudflare. Do not invent the record values.
 2. Add a DMARC TXT record at `_dmarc`. Start with `p=none` and a mailbox you read. Move to `p=quarantine` after legitimate mail is delivered for a couple of weeks.
 3. Set `DEFAULT_FROM_EMAIL` to an address on that verified domain. The recipient is the email in `firm.ts`, which can be a different mailbox.
-4. Set the SMTP variables on Render. Resend's SMTP host is shown in their dashboard (`smtp.resend.com` is the usual host; use the port and username they document). Prefer port 587 with `EMAIL_USE_TLS=true` and `EMAIL_USE_SSL=false`. Port 465 is the SSL alternative: set `EMAIL_USE_SSL=true`, `EMAIL_USE_TLS=false`, and change `EMAIL_PORT`. Do not set both flags. Leave `EMAIL_TIMEOUT` at `10` unless the provider is slower. The blueprint already sets the port, TLS, and timeout.
+4. Create an API key in the Resend dashboard and set `RESEND_API_KEY` on Render. `RESEND_TIMEOUT` defaults to 10 seconds. No SMTP host, port, username or password is needed. The API sends through Resend's HTTP API, and the call sites use Django's normal `EmailMessage` interface.
 
 **Sentry.** Not in this phase's code. The app never reads `SENTRY_DSN`. Creating a Sentry project now would be an empty account. Wait until the SDK is merged, then approve the free developer project. Confirm the current free quota on sentry.io before relying on it.
 
@@ -227,14 +225,10 @@ Use [the web template](../apps/web/.env.example) and [the API template](../servi
 | `ADMIN_ALLOWED_IPS` | Optional comma-separated IPs that may open the admin | Yes. Empty means any host that can reach Render. |
 | `CSRF_TRUSTED_ORIGINS` | `https://<render-host>` so the admin login form can post | Yes |
 | `CORS_ALLOWED_ORIGINS` | Leave empty. The browser does not call Django. | Yes |
-| `EMAIL_BACKEND` | Leave unset to select SMTP. Another Django backend path skips the SMTP host check. | Yes, in `config.settings.prod` only |
-| `EMAIL_HOST` | The provider's SMTP hostname, no scheme or port | Yes. Empty or localhost aborts boot. |
-| `EMAIL_PORT` | `587` (blueprint). Use `465` only with SSL. | Yes. Missing or not an integer aborts boot. |
-| `EMAIL_HOST_USER` | The provider's SMTP username | Yes. Empty aborts boot. |
-| `EMAIL_HOST_PASSWORD` | The provider's SMTP password or API key | Yes. Empty aborts boot. Not in git. |
-| `EMAIL_USE_TLS` | `true` (blueprint) for port 587 | Yes. Must not be combined with SSL. |
-| `EMAIL_USE_SSL` | `false` unless you use port 465 | Yes. Exactly one of TLS or SSL is required. |
-| `EMAIL_TIMEOUT` | `10` (blueprint). Socket timeout in seconds, from 1 to 60. | Yes. Missing aborts boot. |
+| `EMAIL_BACKEND` | Production always uses `config.email_backends.ResendEmailBackend`; this variable only overrides local development. | No |
+| `RESEND_API_KEY` | Resend API key. Not in git. | Yes. Empty aborts boot. |
+| `RESEND_BASE_URL` | Optional. Defaults to `https://api.resend.com`. Must be HTTPS. | No |
+| `RESEND_TIMEOUT` | `10` (blueprint). HTTP timeout in seconds, from 1 to 60. | No |
 
 Do not put `DJANGO_SECRET_KEY`, `DATABASE_URL`, or `TURNSTILE_SECRET_KEY` on Vercel.
 
@@ -276,7 +270,7 @@ Run these against the **https** production host, not against `next dev`.
 
 Automated coverage for these pages is the Playwright run in CI (`npm run test:e2e` after `npm run build`). Repeat the following by hand on the deployed URL. Phone width 360 and a desktop width both matter for the pages.
 
-Production will not boot until `EMAIL_HOST` and the related SMTP variables are set. A contact or booking submission that is stored and then returns 502 means the SMTP server rejected or timed out the send. That is a fail, not the expected result.
+Production will not boot until `RESEND_API_KEY` and `DEFAULT_FROM_EMAIL` are set. A contact or booking submission that is stored and then returns 502 means Resend rejected or timed out the send. That is a fail, not the expected result.
 
 - [ ] `/` returns 200 and shows the name from `firm.ts`, not a second hard-coded name.
 - [ ] `/about`, `/services`, `/industries`, `/insights`, `/tax-calendar`, `/contact`, `/book`, `/privacy`, `/terms`, `/cookies`, and `/login` return 200.
@@ -656,7 +650,7 @@ No new service is required if signatures stay in-app and email stays on the Phas
 
 > **Needs Stephen's approval.** Any e-sign vendor, any paid email upgrade if reminders blow the free daily cap, and any extra R2 storage past 10 GB.
 
-Reminders can exhaust Brevo's 300 / day or Resend's 100 / day before they exhaust the monthly total. Count the expected reminder volume before go-live and approve a paid email plan if the cap is close.
+Reminders can exhaust Resend's 100 / day before the monthly total. Count the expected reminder volume before go-live and approve a paid email plan if the cap is close.
 
 ### Environment variables
 
