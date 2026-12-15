@@ -190,16 +190,17 @@ BFF_SHARED_SECRET = os.environ.get("BFF_SHARED_SECRET", "")
 # Public site origin used only to build links in portal email.
 PORTAL_BASE_URL = os.environ.get("PORTAL_BASE_URL", "http://127.0.0.1:3000").rstrip("/")
 
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# Email. Production sends through Resend's HTTP API; development defaults to
+# the console backend so no mail leaves the machine.
+EMAIL_BACKEND = (
+    os.environ.get("EMAIL_BACKEND", "").strip()
+    or "django.core.mail.backends.console.EmailBackend"
+)
 _email = email_settings_from_env(os.environ)
-EMAIL_HOST = _email["EMAIL_HOST"]
-EMAIL_PORT = _email["EMAIL_PORT"]
-EMAIL_HOST_USER = _email["EMAIL_HOST_USER"]
-EMAIL_HOST_PASSWORD = _email["EMAIL_HOST_PASSWORD"]
-EMAIL_USE_TLS = _email["EMAIL_USE_TLS"]
-EMAIL_USE_SSL = _email["EMAIL_USE_SSL"]
-EMAIL_TIMEOUT = _email["EMAIL_TIMEOUT"]
 DEFAULT_FROM_EMAIL = _email["DEFAULT_FROM_EMAIL"]
+RESEND_API_KEY = _email["RESEND_API_KEY"]
+RESEND_BASE_URL = _email["RESEND_BASE_URL"]
+RESEND_TIMEOUT = _email["RESEND_TIMEOUT"]
 TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", TURNSTILE_TEST_SECRET)
 ENQUIRY_RATE_LIMIT = 5
 ENQUIRY_RATE_WINDOW_SECONDS = 3600

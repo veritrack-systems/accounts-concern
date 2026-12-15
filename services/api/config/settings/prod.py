@@ -2,7 +2,7 @@ import os
 
 from config.checks import assert_production_settings
 from config.database import database_from_url
-from config.mail import SMTP_BACKEND
+from config.mail import RESEND_BACKEND
 
 from .base import *  # noqa: F403
 from .base import DATABASES as _BASE_DATABASES
@@ -19,7 +19,7 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_SSL_REDIRECT = True
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "").strip() or SMTP_BACKEND
+EMAIL_BACKEND = RESEND_BACKEND
 
 # The portal BFF must authenticate to Django in production. Without this the
 # API is reachable by anything that can obtain a session cookie.
