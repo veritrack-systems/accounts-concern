@@ -15,11 +15,27 @@ load_dotenv(REPO_ROOT / ".env")
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-insecure-key")
 DEBUG = False
-ALLOWED_HOSTS: list[str] = [
-    host.strip()
-    for host in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
-    if host.strip()
-]
+
+
+def _allowed_hosts(env: dict[str, str]) -> list[str]:
+    """Configured hosts, plus the hostname Render injects for this service.
+
+    Render sets RENDER_EXTERNAL_HOSTNAME to the service's own public host. Adding
+    it means a typo in ALLOWED_HOSTS cannot make the service answer every request
+    with HTTP 400 while the deploy still reports success.
+    """
+    hosts = [
+        host.strip()
+        for host in env.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+        if host.strip()
+    ]
+    render_host = env.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    if render_host and render_host not in hosts:
+        hosts.append(render_host)
+    return hosts
+
+
+ALLOWED_HOSTS: list[str] = _allowed_hosts(os.environ)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
