@@ -1,0 +1,84 @@
+"""ALLOWED_HOSTS validation at production boot.
+
+A malformed entry passes an "is it set?" check and then answers every request
+with HTTP 400, which looks like a healthy deploy. These tests pin the forms
+that Django rejects at request time to a build-time failure instead.
+"""
+
+import pytest
+
+from config.checks import assert_production_settings
+
+
+def production_env(**overrides: str | None) -> dict[str, str]:
+    env = {
+        "DJANGO_SECRET_KEY": "x" * 40,
+        "ALLOWED_HOSTS": "accounts-concern.onrender.com",
+        "DATABASE_URL": "postgres://db.invalid/app",
+        "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
+        "BFF_SHARED_SECRET": "x" * 32,
+        "FIELD_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        "R2_BUCKET": "private-documents",
+        "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
+        "R2_ACCESS_KEY_ID": "access-key-id",
+        "R2_SECRET_ACCESS_KEY": "secret-access-key",
+        "WEBAUTHN_RP_ID": "portal.example.test",
+        "WEBAUTHN_ORIGINS": "https://portal.example.test",
+        "ADMIN_URL": "manage-internal/",
+        "RESEND_API_KEY": "re_test_key",
+        "DEFAULT_FROM_EMAIL": "website@example.com",
+    }
+    for key, value in overrides.items():
+        if value is None:
+            env.pop(key, None)
+        else:
+            env[key] = value
+    return env
+
+
+@pytest.mark.parametrize(
+    "hosts",
+    [
+        "accounts-concern.onrender.com",
+        "www.acconcern.com,accounts-concern.onrender.com",
+        ".onrender.com",
+        "localhost",
+        "127.0.0.1",
+        "acconcern-com.onrender.com",
+    ],
+)
+def test_accepts_valid_hosts(hosts):
+    assert_production_settings(production_env(ALLOWED_HOSTS=hosts))
+
+
+@pytest.mark.parametrize(
+    ("hosts", "message"),
+    [
+        ("https://accounts-concern.onrender.com", "scheme"),
+        ("http://www.acconcern.com", "scheme"),
+        ("accounts-concern.onrender.com/", "path"),
+        ("www.acconcern.com/portal", "path"),
+        ("accounts-concern.onrender.com:10000", "port"),
+        ("www.acconcern.com:443", "port"),
+        ("accounts-concern.onrender.com,", "empty entry"),
+        (",www.acconcern.com", "empty entry"),
+        ("www.acconcern.com,,accounts-concern.onrender.com", "empty entry"),
+        ("   ", "Set ALLOWED_HOSTS"),
+        ("", "Set ALLOWED_HOSTS"),
+        ("_bad_host.com", "not a valid hostname"),
+        ("-leading.example.com", "not a valid hostname"),
+        ("trailing-.example.com", "not a valid hostname"),
+        ("has space.example.com", "spaces"),
+    ],
+)
+def test_rejects_forms_django_would_answer_with_400(hosts, message):
+    with pytest.raises(RuntimeError, match=message):
+        assert_production_settings(production_env(ALLOWED_HOSTS=hosts))
+
+
+def test_rejection_names_the_offending_entry():
+    with pytest.raises(RuntimeError) as raised:
+        assert_production_settings(
+            production_env(ALLOWED_HOSTS="https://accounts-concern.onrender.com")
+        )
+    assert "accounts-concern.onrender.com" in str(raised.value)
