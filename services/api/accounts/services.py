@@ -240,9 +240,12 @@ def verify_totp(user: User, code: str) -> bool:
 
 
 def generate_recovery_codes(user: User, *, count: int | None = None) -> list[str]:
-    """Replace a user's recovery codes. Returns the plaintext list exactly once."""
+    """Replace a user's recovery codes. Returns the plaintext list exactly once.
+
+    Wrapped in one transaction so the delete and insert cost a single round trip
+    on a remote database rather than two.
+    """
     count = count or settings.RECOVERY_CODE_COUNT
-    RecoveryCode.objects.filter(user=user).delete()
     plaintext: list[str] = []
     rows = []
     for _ in range(count):
@@ -250,7 +253,9 @@ def generate_recovery_codes(user: User, *, count: int | None = None) -> list[str
         pretty = f"{raw[:5]}-{raw[5:]}"
         plaintext.append(pretty)
         rows.append(RecoveryCode(user=user, code_hash=make_password(raw)))
-    RecoveryCode.objects.bulk_create(rows)
+    with transaction.atomic():
+        RecoveryCode.objects.filter(user=user).delete()
+        RecoveryCode.objects.bulk_create(rows)
     return plaintext
 
 

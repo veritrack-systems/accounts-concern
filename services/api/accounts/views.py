@@ -497,11 +497,10 @@ class TotpEnrollConfirmView(APIView):
         if not verify_totp(user, serializer.validated_data["code"]):
             return Response({"status": "error", "detail": "That code is not valid."}, status=400)
         user.totp_confirmed = True
-        # totp_confirmed must be written: refresh_mfa_enabled() only saves
-        # mfa_enabled, so without this the account stayed unconfirmed and could
-        # never log in again, despite being told enrolment succeeded.
-        user.save(update_fields=["totp_confirmed"])
-        user.refresh_mfa_enabled()
+        # Write mfa_enabled in the same UPDATE. refresh_mfa_enabled() would save
+        # it separately, and each extra write is a round trip to the database.
+        user.mfa_enabled = True
+        user.save(update_fields=["totp_confirmed", "mfa_enabled"])
         recovery = generate_recovery_codes(user)
         record(
             action=AuditAction.MFA_ENROLLED,
