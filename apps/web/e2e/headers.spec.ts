@@ -8,8 +8,14 @@ test("production responses carry the security headers", async ({ page }) => {
   const csp = headers["content-security-policy"] ?? "";
   expect(csp).toContain("frame-ancestors 'none'");
   expect(csp).toContain("nonce-");
-  expect(csp).not.toContain("unsafe-inline");
-  expect(csp).not.toContain("unsafe-eval");
+  // Scripts must never allow unsafe-inline/unsafe-eval. style-src-attr
+  // 'unsafe-inline' is intentional: a nonce cannot authorise style attributes
+  // used by next/image and Cloudflare Turnstile.
+  const scriptSrc =
+    csp.split(";").find((directive) => directive.trim().startsWith("script-src")) ?? "";
+  expect(scriptSrc).not.toContain("unsafe-inline");
+  expect(scriptSrc).not.toContain("unsafe-eval");
+  expect(csp).toContain("style-src-attr 'unsafe-inline'");
   expect(headers["strict-transport-security"]).toContain("max-age=63072000");
   expect(headers["strict-transport-security"]).toContain("preload");
   expect(headers["x-content-type-options"]).toBe("nosniff");

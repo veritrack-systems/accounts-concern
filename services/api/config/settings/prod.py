@@ -20,3 +20,8 @@ CSRF_COOKIE_SECURE = True
 SECURE_SSL_REDIRECT = True
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "").strip() or SMTP_BACKEND
+
+# The portal BFF must authenticate to Django in production. Without this the
+# API is reachable by anything that can obtain a session cookie.
+if not BFF_SHARED_SECRET:  # noqa: F405
+    raise RuntimeError("Set BFF_SHARED_SECRET in production.")

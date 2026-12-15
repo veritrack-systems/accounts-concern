@@ -1,10 +1,66 @@
 """Production configuration checks. Kept pure so tests can call them without reloading Django."""
 
+import base64
+import binascii
 from collections.abc import Mapping
 
 from config.mail import assert_production_email
 
 TURNSTILE_TEST_SECRET = "1x0000000000000000000000000000000AA"
+
+
+def _assert_encryption_key(env: Mapping[str, str]) -> None:
+    raw = env.get("FIELD_ENCRYPTION_KEY", "").strip()
+    if not raw:
+        raise RuntimeError(
+            "Set FIELD_ENCRYPTION_KEY in production. "
+            "Generate it with: python -c \"import base64, os; "
+            'print(base64.urlsafe_b64encode(os.urandom(32)).decode())"'
+        )
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            decoded = base64.urlsafe_b64decode(part.encode())
+        except (binascii.Error, ValueError) as error:
+            raise RuntimeError("FIELD_ENCRYPTION_KEY is not valid URL-safe base64.") from error
+        if len(decoded) != 32:
+            raise RuntimeError("Each FIELD_ENCRYPTION_KEY must decode to 32 bytes.")
+
+
+def _assert_storage(env: Mapping[str, str]) -> None:
+    required = (
+        "R2_BUCKET",
+        "R2_ENDPOINT_URL",
+        "R2_ACCESS_KEY_ID",
+        "R2_SECRET_ACCESS_KEY",
+    )
+    missing = [name for name in required if not env.get(name, "").strip()]
+    if missing:
+        raise RuntimeError(
+            "Private document storage is not configured in production. Missing: "
+            + ", ".join(missing)
+        )
+    endpoint = env.get("R2_ENDPOINT_URL", "").strip()
+    if not endpoint.startswith("https://"):
+        raise RuntimeError("R2_ENDPOINT_URL must use https.")
+
+
+def _assert_passkeys(env: Mapping[str, str]) -> None:
+    rp_id = env.get("WEBAUTHN_RP_ID", "").strip()
+    if not rp_id:
+        raise RuntimeError("Set WEBAUTHN_RP_ID to the portal's registrable domain.")
+    origins = [
+        origin.strip()
+        for origin in env.get("WEBAUTHN_ORIGINS", "").split(",")
+        if origin.strip()
+    ]
+    if not origins:
+        raise RuntimeError("Set WEBAUTHN_ORIGINS to the portal's HTTPS origin.")
+    for origin in origins:
+        if not origin.startswith("https://") and not origin.startswith("http://localhost"):
+            raise RuntimeError("WEBAUTHN_ORIGINS must be HTTPS origins.")
 
 
 def assert_production_settings(env: Mapping[str, str]) -> None:
@@ -21,4 +77,9 @@ def assert_production_settings(env: Mapping[str, str]) -> None:
     admin_url = env.get("ADMIN_URL", "manage-internal/").strip("/")
     if admin_url == "admin":
         raise RuntimeError("ADMIN_URL must not be the default admin path.")
+    if not env.get("BFF_SHARED_SECRET", "").strip():
+        raise RuntimeError("Set BFF_SHARED_SECRET in production.")
+    _assert_encryption_key(env)
+    _assert_storage(env)
+    _assert_passkeys(env)
     assert_production_email(env)

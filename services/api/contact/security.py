@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -10,6 +11,8 @@ from django.conf import settings
 from django.utils import timezone
 
 from contact.models import RateHit
+
+logger = logging.getLogger(__name__)
 
 
 def client_ip(request) -> str:
@@ -46,6 +49,11 @@ def rate_limited(scope: str, ip: str) -> bool:
 def verify_turnstile(token: str, remote_ip: str) -> bool:
     secret = settings.TURNSTILE_SECRET_KEY
     if not secret or not token:
+        logger.warning(
+            "Turnstile check skipped: secret_configured=%s token_present=%s",
+            bool(secret),
+            bool(token),
+        )
         return False
     payload = urllib.parse.urlencode(
         {"secret": secret, "response": token, "remoteip": remote_ip}
@@ -58,5 +66,16 @@ def verify_turnstile(token: str, remote_ip: str) -> bool:
         with urllib.request.urlopen(request, timeout=5) as response:
             body = json.loads(response.read().decode())
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+        logger.warning("Turnstile siteverify request failed", exc_info=True)
         return False
+    if not body.get("success"):
+        # Never log the token or the secret. The error code is the diagnostic:
+        # invalid-input-secret, invalid-input-response, invalid-input-remoteip,
+        # timeout-or-duplicate, or a hostname/action mismatch.
+        logger.warning(
+            "Turnstile rejected: error_codes=%s hostname=%s action=%s",
+            body.get("error-codes"),
+            body.get("hostname"),
+            body.get("action"),
+        )
     return bool(body.get("success"))

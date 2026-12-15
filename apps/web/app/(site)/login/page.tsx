@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = {
   title: "Client login",
-  description: "The client portal is not open yet. This page explains what it will be for.",
+  description: "Sign in to the secure client portal, or read what it will offer.",
   alternates: { canonical: "/login" },
   robots: { index: false, follow: true },
 };
@@ -21,8 +21,8 @@ export default function LoginPage() {
     <>
       <PageHeader
         eyebrow="Client login"
-        title="The portal is not open yet."
-        lede="Sign-in arrives with the secure client portal. This page does not collect a password, and there is no account to create here."
+        title="Sign in to the client portal."
+        lede="Accounts are created by the practice. There is no public self-signup. Staff sign-in requires a second factor."
       />
       <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-14 lg:grid-cols-12">
         <section className="rounded-2xl border border-midnight/10 bg-white p-6 lg:col-span-7" aria-labelledby="portal-heading">
@@ -37,6 +37,9 @@ export default function LoginPage() {
           <p className="mt-6 text-base leading-relaxed text-muted">
             Clients will be invited by the practice. There will be no public self-signup. Staff sign-in will require a second factor.
           </p>
+          <div className="mt-6">
+            <Button href="/portal/login" variant="primary">Sign in to the portal</Button>
+          </div>
         </section>
         <aside className="rounded-2xl bg-midnight p-6 text-sand lg:col-span-5">
           <h2 className="font-serif text-2xl">Need something now?</h2>

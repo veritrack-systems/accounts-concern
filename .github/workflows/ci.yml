@@ -30,6 +30,27 @@ jobs:
   api:
     name: API
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: accounts
+          POSTGRES_PASSWORD: localdev
+          POSTGRES_DB: accounts_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U accounts -d accounts_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # PostgreSQL is mandatory in CI too. The test database is created and
+      # torn down by pytest; it never touches a shared or production database.
+      DATABASE_URL: postgresql://accounts:localdev@127.0.0.1:5432/accounts_test
+      TEST_DATABASE_URL: postgresql://accounts:localdev@127.0.0.1:5432/accounts_test
+      # A restricted, non-superuser, NOBYPASSRLS role proves the RLS policies.
+      RLS_DATABASE_URL: postgresql://portal_restricted:localdev@127.0.0.1:5432/test_accounts_test
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
@@ -40,9 +61,21 @@ jobs:
       - name: Install API dependencies
         working-directory: services/api
         run: pip install -r requirements-dev.txt
+      - name: Create the restricted RLS role
+        run: |
+          PGPASSWORD=localdev psql -h 127.0.0.1 -U accounts -d accounts_test -c \
+            "CREATE ROLE portal_restricted LOGIN PASSWORD 'localdev' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;"
       - name: Lint
         working-directory: services/api
         run: ruff check .
-      - name: Test
+      - name: Test (PostgreSQL)
         working-directory: services/api
-        run: pytest
+        run: |
+          # The 80% floor is a whole-suite gate. On an intermediate slice of
+          # the stack the later phase's code and tests are not present yet, so
+          # enforce the floor only where the complete suite exists.
+          if [ -f tests/test_audit.py ] && [ -f tests/test_documents.py ] &&              [ -f tests/test_messaging.py ] && [ -f tests/test_tasks_appointments.py ]; then
+            pytest --cov-fail-under=80
+          else
+            pytest
+          fi
