@@ -1,6 +1,6 @@
-# Phase 1 threat model
+# Threat model
 
-Scope: the public website and the enquiry API. The client portal, document store, and accounting connectors are not built yet. This note is the starting point for that later work, not a full assessment of it.
+Scope: the Phase 1 public website and enquiry API, and the Phase 2 secure client portal. Accounting connectors (Phase 3) and later features are out of scope.
 
 ## Assets
 
@@ -9,7 +9,7 @@ Scope: the public website and the enquiry API. The client portal, document store
 - Availability of the site and the API
 - The firm identity in `firm.ts`, which must not be copied elsewhere in the codebase
 
-Out of scope for now: client ledgers, OAuth tokens, uploaded files, staff passwords in production use.
+Out of scope: client ledgers, OAuth tokens (Phase 3), and accounting connectors.
 
 ## Actors
 
@@ -47,4 +47,18 @@ Out of scope for now: client ledgers, OAuth tokens, uploaded files, staff passwo
 
 The privacy page is a draft notice for website enquiries under the Data Protection Act, 2012 (Act 843). It names the controller from `firm.ts`, states the purpose, the 24-month enquiry retention, and how to make a request. Registration with the Data Protection Commission is an action for the firm, not something this repository performs.
 
-Go-live checks for this phase, and the intended controls for the portal and later phases, are in [docs/DEPLOYMENT.md](DEPLOYMENT.md). Those later controls are not implemented in this tree.
+Go-live checks for both phases are in [docs/DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Phase 2 — portal controls
+
+| Risk | Control |
+|---|---|
+| Stolen password | Argon2id, a 12-character minimum, and mandatory MFA for staff. TOTP secrets are Fernet-encrypted; recovery codes are stored only as Argon2 hashes. |
+| Password guessing | Five failures lock the account for 15 minutes. The lock and the unlock are audited. Login, reset and MFA endpoints are throttled. |
+| Session fixation or theft | Server-side sessions, `cycle_key` on login, HttpOnly/Secure/SameSite=Lax cookies, CSRF on unsafe methods, and a 30-minute idle expiry. Logout flushes the session. |
+| Cross-tenant access | Every queryset is scoped to the caller's clients. Cross-tenant requests return 404. PostgreSQL row-level security on the client-owned tables backs this up; a restricted, NOBYPASSRLS role proves the policy. |
+| Broken BFF boundary | `/api/` requires `X-BFF-Secret` when configured. Production refuses to boot without it. The browser never sees the Django origin or the secret. |
+| Public or leaked documents | Private bucket, SSE plus per-file AES-GCM envelope encryption with an environment key. Type and size checks (25 MB), a magic-number check, a malware-scan hook, and download tokens that expire within five minutes. Every view and download is audited. |
+| Sensitive email | Portal notifications carry a subject and a link only: no document contents, TINs, financial figures, or message bodies. |
+| Audit tampering | A PostgreSQL trigger rejects UPDATE and DELETE on the audit table. The actor is snapshotted so history survives a user deletion. |
+| Unverified tax rates | Tax-rule edits are audited in the admin. Nothing hard-codes or activates a rate; only firm-verified, effective-dated rules act. |

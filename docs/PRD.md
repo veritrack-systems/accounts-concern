@@ -8,9 +8,9 @@ The public name, tagline, email, phones, street address, postal address, and par
 
 Phase 1 (website) code is live. The public site is the origin in `firm.url`. Backend deployment is in progress. Render hosts only the Django API, on the free plan in [`infra/render.yaml`](../infra/render.yaml). Postgres is Neon, on the free tier. This repository does not provision either host.
 
-Phase 2a (invite-only identity) is next. The site login page does not accept a password, and there is no public self-signup. Phases 2b through 5 below remain the requirements for the portal, the connectors, the year-end tools, and the AI features.
+Phase 2 (the secure client portal) is implemented in this tree: invite-only identity (2a), tenancy with row-level security (2b), private encrypted documents (2c), messaging (2d), tasks and appointments (2e), and the audit viewer plus dashboard (2f). The portal UI covers the client and staff dashboard, documents, messages, tasks, appointments, requests, team/user management, and the partner-only audit viewer. It has not been deployed: the deployment guide's Render Starter and Neon checks, and the R2 bucket, still need approval before real client use. Phases 3 through 5 (connectors, year-end tools, AI) remain future work and their extension points are inert.
 
-The accepted Phase 1 architecture decision is [ADR 0001](adr/0001-architecture.md). Hosts, variables, smoke tests, and cost estimates are in [docs/DEPLOYMENT.md](DEPLOYMENT.md). Brand usage is in [docs/BRAND.md](BRAND.md). The Phase 1 threat model is in [docs/threat-model.md](threat-model.md).
+The accepted Phase 1 architecture decision is [ADR 0001](adr/0001-architecture.md). Hosts, variables, smoke tests, and cost estimates are in [docs/DEPLOYMENT.md](DEPLOYMENT.md). Brand usage is in [docs/BRAND.md](BRAND.md). The threat model is in [docs/threat-model.md](threat-model.md).
 
 ## 1. Goals
 
@@ -59,7 +59,7 @@ Web versions are the declarations in [`apps/web/package.json`](../apps/web/packa
 | Vitest | `^5.0.5` |
 | Playwright | `^1.56.1` |
 | Python | 3.12. Render blueprint pins `3.12.3` |
-| Django | 5.2.18 |
+| Django | 5.2.20 |
 | Django REST framework | 3.18.3 |
 | django-cors-headers | 4.9.0 |
 | drf-spectacular | 0.30.0 |
@@ -72,10 +72,15 @@ Web versions are the declarations in [`apps/web/package.json`](../apps/web/packa
 | pytest / pytest-django | 8.4.2 / 4.14.0 |
 | ruff | 0.17.1 |
 | pip-audit | 2.10.1 |
+| pyotp | 2.9.0 |
+| py_webauthn | 2.8.0 |
+| boto3 | 1.40.76 |
+| cryptography | 50.0.2 |
+| pytest-cov | 7.0.0 |
 
-Local Docker Postgres is `postgres:16-alpine` in `infra/docker-compose.dev.yml`. Production Postgres is Neon. The Neon major version is chosen in the Neon project, not in this repository. Development without `DATABASE_URL` uses sqlite.
+PostgreSQL is mandatory in every environment: local development, tests, CI, staging and production. There is no SQLite fallback in any settings module. Local Docker Postgres is `postgres:16-alpine` in `infra/docker-compose.dev.yml`; CI runs an isolated `postgres:16-alpine` service. Production Postgres is Neon.
 
-These intended libraries are not dependencies yet: `django-q2`, `django-otp`, `py_webauthn`, `django-axes`, `django-fernet-encrypted-fields`, `bleach`, WeasyPrint, and a Sentry SDK.
+MFA is implemented with `pyotp` (TOTP plus hashed one-time recovery codes) and passkeys with `py_webauthn`. Field encryption is `cryptography` (Fernet / MultiFernet), not `django-fernet-encrypted-fields`. These intended libraries are still not dependencies: `django-q2`, `django-axes` (lockout is implemented in `accounts.services`), `bleach`, WeasyPrint, and a Sentry SDK.
 
 ### Brand
 
@@ -109,7 +114,7 @@ Phase 1 tables that exist now:
 - `Enquiry` and `RateHit` store contact and consultation requests and the hourly limit. Enquiry text is passed through Django's `strip_tags` before it is saved.
 - `TaxRule` is narrower than the target row above: `name`, `code`, `rate` (percentage points, empty when no rate applies), `basis`, `effective_from`, `effective_to`, `active`, and `notes`. A rule cannot be active without a rate. The same code may have several dated rows. VAT 15%, NHIL 2.5%, and GETFund 2.5% are seeded inactive from 1 January 2026, each still marked for GRA verification. The COVID-19 levy row has no rate. The seed records that GRA announced abolition from 1 January 2026, and the firm verifies that status before any edit. PAYE bands, SSNIT, withholding tax, and corporate income tax are not seeded yet. They are added and verified before Phase 4 calculations.
 
-`accounts`, `clients`, `documents`, `messaging`, `audit`, and `tasks` are installed Django apps with no models.
+`accounts`, `clients`, `documents`, `messaging`, `audit`, and `tasks` now hold the Phase 2 models described above.
 
 ## 4. Repository layout
 

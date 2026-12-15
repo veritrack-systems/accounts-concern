@@ -25,6 +25,7 @@ urlpatterns = [
     path("api/", include("documents.urls")),
     path("api/", include("messaging.urls")),
     path("api/", include("tasks.urls")),
+    path("api/", include("audit.urls")),
     path(settings.ADMIN_URL, admin.site.urls),
 ]
 

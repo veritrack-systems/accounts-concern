@@ -46,3 +46,24 @@ services:
         value: "10"
       - key: ADMIN_URL
         value: manage-internal/
+      # Phase 2 portal. Set these on the service; the API refuses to boot in
+      # production without FIELD_ENCRYPTION_KEY, BFF_SHARED_SECRET, the R2
+      # values and the WebAuthn relying party.
+      - key: PORTAL_BASE_URL
+        sync: false
+      - key: FIELD_ENCRYPTION_KEY
+        sync: false
+      - key: WEBAUTHN_RP_ID
+        sync: false
+      - key: WEBAUTHN_RP_NAME
+        sync: false
+      - key: WEBAUTHN_ORIGINS
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_ENDPOINT_URL
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
