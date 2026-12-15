@@ -97,21 +97,32 @@ Production settings are listed in [the web template](apps/web/.env.example) and 
 
 ## Property listings
 
-Add approved listings to `apps/web/config/properties.ts` and place their photos in `apps/web/public/properties/`. Use one unique slug per listing. The image alt text should describe the view shown. The gallery links each listing to a contact form with the property name filled in. An empty list displays a general enquiry link.
+Add approved listings to `apps/web/config/properties.ts` and place their photos in `apps/web/public/properties/`. Use one unique slug and reference code per listing. The image alt text should describe the view shown. Each listing gets a page at `/properties/[slug]` with a photo slideshow, property facts and an enquiry link that fills in the contact form. The listing page and `/properties` both show a related-properties slideshow. An empty list displays a general enquiry form.
 
-Example entry shape. Use approved property details and a real image when publishing.
+Listings with more than one photo add a `gallery` array; the cover image is used automatically when `gallery` is omitted. Keep prices in US dollars in `priceUsd` and let `formatUsd` render them.
 
 ```ts
 {
   slug: "replace-with-unique-slug",
+  code: "FIRM-REFERENCE",
   title: "Published property title",
   category: "Residential",
   location: "Neighbourhood, city",
+  priceUsd: 250_000,
+  bedrooms: 4,
   description: "Public summary of the property.",
+  features: ["Large compound"],
   image: {
-    src: "/properties/replace-with-photo.webp",
+    src: "/properties/replace-with-photo.jpg",
     alt: "Describe the property and the view shown in the photo.",
   },
+  gallery: [
+    {
+      src: "/properties/replace-with-photo-2.jpg",
+      alt: "Describe the second view.",
+      caption: "Living room",
+    },
+  ],
 }
 ```
 
