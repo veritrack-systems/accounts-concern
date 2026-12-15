@@ -95,6 +95,20 @@ def test_session_endpoint_reports_enrolment_required(api_client):
 
 
 @pytest.mark.django_db
+def test_session_endpoint_reports_ok_once_signed_in(api_client, client_user):
+    """Guards against dropping session authentication from SessionView.
+
+    Without it every signed-in caller reads as anonymous and the portal bounces
+    them back to sign-in, even though the session cookie is valid.
+    """
+    api_client.force_login(client_user)
+    response = api_client.get("/api/auth/session/")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+    assert response.json()["user"]["email"] == client_user.email
+
+
+@pytest.mark.django_db
 def test_enrolment_endpoints_reject_a_session_with_no_bootstrap_marker(api_client):
     """A bare anonymous request must not be able to enrol anyone."""
     response = api_client.post("/api/auth/mfa/totp/enrol/", content_type="application/json")

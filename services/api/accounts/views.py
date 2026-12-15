@@ -181,10 +181,11 @@ class LogoutView(APIView):
 
 
 class SessionView(APIView):
-    # Global default is IsAuthenticated, but this endpoint must also report the
-    # status of a pending challenge or bootstrap session, neither of which is an
-    # authenticated Django user. It only ever returns the caller's own state.
-    authentication_classes: list = []
+    # The global default permission is IsAuthenticated, but this endpoint must
+    # also report a pending challenge or bootstrap session, neither of which is
+    # an authenticated Django user. Keep session authentication, so a signed-in
+    # caller is recognised, and relax only the permission. It returns nothing
+    # but the caller's own state.
     permission_classes = [AllowAny]
 
     def get(self, request):
