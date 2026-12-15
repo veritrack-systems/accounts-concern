@@ -23,6 +23,7 @@ urlpatterns = [
     path("api/", include("accounts.urls")),
     path("api/", include("clients.urls")),
     path("api/", include("documents.urls")),
+    path("api/", include("messaging.urls")),
     path(settings.ADMIN_URL, admin.site.urls),
 ]
 

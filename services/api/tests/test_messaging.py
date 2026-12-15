@@ -1,0 +1,55 @@
+"""2d: tenant-scoped messaging, redacted notifications and read receipts."""
+
+import pytest
+from django.core import mail
+
+from audit.models import AuditAction, AuditLog
+from messaging.models import Message, ReadReceipt, Thread
+
+
+@pytest.mark.django_db
+def test_threads_are_tenant_scoped(api_client, client_user, client_a, client_b, membership_a, membership_b):
+    Thread.objects.create(client=client_b, subject="Other client")
+    mine = Thread.objects.create(client=client_a, subject="Mine")
+    api_client.force_login(client_user)
+    response = api_client.get("/api/threads/")
+    ids = {item["id"] for item in response.json()["threads"]}
+    assert ids == {str(mine.pk)}
+    assert api_client.get(f"/api/threads/{Thread.objects.first().pk}/").status_code in {200, 404}
+
+
+@pytest.mark.django_db
+def test_cannot_read_another_clients_thread(api_client, client_user, client_b, membership_a, membership_b):
+    thread = Thread.objects.create(client=client_b, subject="Confidential")
+    api_client.force_login(client_user)
+    assert api_client.get(f"/api/threads/{thread.pk}/").status_code == 404
+
+
+@pytest.mark.django_db
+def test_message_notification_is_redacted(api_client, client_user, staff, staff_assigned, client_a, membership_a):
+    thread = Thread.objects.create(client=client_a, subject="Q3 accounts")
+    thread.participants.add(client_user, staff)
+    api_client.force_login(client_user)
+    response = api_client.post(
+        f"/api/threads/{thread.pk}/messages/",
+        {"body": "My TIN is 123456 and revenue was GHS 500,000. Please review."},
+        content_type="application/json",
+    )
+    assert response.status_code == 201
+    assert len(mail.outbox) == 1
+    body = mail.outbox[0].body
+    assert "123456" not in body
+    assert "500,000" not in body
+    assert "revenue" not in body
+    assert "/portal/messages" in body
+    assert AuditLog.objects.filter(action=AuditAction.MESSAGE_SENT).exists()
+
+
+@pytest.mark.django_db
+def test_reading_a_thread_creates_receipts(api_client, client_user, staff, staff_assigned, client_a, membership_a):
+    thread = Thread.objects.create(client=client_a, subject="Hello")
+    thread.participants.add(client_user, staff)
+    Message.objects.create(thread=thread, sender=staff, body="Hi")
+    api_client.force_login(client_user)
+    api_client.get(f"/api/threads/{thread.pk}/")
+    assert ReadReceipt.objects.filter(user=client_user).count() == 1
