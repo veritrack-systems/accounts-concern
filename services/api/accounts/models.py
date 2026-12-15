@@ -192,7 +192,11 @@ class Passkey(models.Model):
 
 
 class RecoveryCode(models.Model):
-    """A one-time MFA recovery code. Only an Argon2 hash is stored."""
+    """A one-time MFA recovery code. Only a SHA-256 digest is stored.
+
+    The codes are 80-bit random values from ``secrets``, so a deliberately slow
+    password hash adds no security and cost seconds per code on enrolment.
+    """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="recovery_codes")

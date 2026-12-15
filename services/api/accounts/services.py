@@ -14,7 +14,6 @@ from urllib.parse import quote
 
 import pyotp
 from django.conf import settings
-from django.contrib.auth.hashers import check_password, make_password
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.utils import timezone
@@ -242,30 +241,40 @@ def verify_totp(user: User, code: str) -> bool:
 def generate_recovery_codes(user: User, *, count: int | None = None) -> list[str]:
     """Replace a user's recovery codes. Returns the plaintext list exactly once.
 
-    Wrapped in one transaction so the delete and insert cost a single round trip
-    on a remote database rather than two.
+    Codes are hashed with SHA-256, not the password hasher. Each code carries
+    60 bits of entropy from ``secrets``, well beyond guessing range, so a slow
+    key-derivation function adds nothing. Argon2 here cost about 2 seconds per
+    code on a small instance, which made ten of them exceed the portal's proxy
+    timeout and report a failure for an enrolment that had actually succeeded.
     """
     count = count or settings.RECOVERY_CODE_COUNT
     plaintext: list[str] = []
     rows = []
     for _ in range(count):
-        raw = secrets.token_hex(5)  # 10 hex characters
-        pretty = f"{raw[:5]}-{raw[5:]}"
+        raw = secrets.token_hex(10)  # 80 bits
+        pretty = f"{raw[:4]}-{raw[4:8]}-{raw[8:12]}-{raw[12:]}".upper()
         plaintext.append(pretty)
-        rows.append(RecoveryCode(user=user, code_hash=make_password(raw)))
+        rows.append(RecoveryCode(user=user, code_hash=_recovery_hash(raw)))
     with transaction.atomic():
         RecoveryCode.objects.filter(user=user).delete()
         RecoveryCode.objects.bulk_create(rows)
     return plaintext
 
 
+def _recovery_hash(cleaned: str) -> str:
+    """A fixed-shape digest, so stored values are distinguishable by prefix."""
+    return "sha256$" + hashlib.sha256(cleaned.lower().encode()).hexdigest()
+
+
 def verify_recovery_code(user: User, code: str) -> bool:
     cleaned = (code or "").strip().lower().replace("-", "").replace(" ", "")
     if not cleaned:
         return False
+    digest = _recovery_hash(cleaned)
     for entry in RecoveryCode.objects.filter(user=user, used_at__isnull=True):
-        # Each stored hash carries its own salt, so compare one at a time.
-        if check_password(cleaned, entry.code_hash):
+        # Codes are hashed without a per-row salt, so a plain comparison is
+        # enough; compare in constant time anyway.
+        if hmac.compare_digest(digest, entry.code_hash):
             entry.used_at = timezone.now()
             entry.save(update_fields=["used_at"])
             return True

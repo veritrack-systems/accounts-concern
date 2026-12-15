@@ -277,6 +277,34 @@ def test_recovery_codes_are_one_time(client_user):
 
 
 @pytest.mark.django_db
+def test_recovery_code_hashing_is_fast_and_unsalted(client_user):
+    """Ten codes must not cost ten Argon2 rounds.
+
+    On a small instance each Argon2 hash took ~2s, so enrolling took longer than
+    the portal's proxy timeout and reported failure for a successful enrolment.
+    """
+    import time
+
+    started = time.monotonic()
+    codes = generate_recovery_codes(client_user, count=10)
+    elapsed = time.monotonic() - started
+    assert elapsed < 2.0, f"generating 10 codes took {elapsed:.1f}s"
+
+    stored = list(RecoveryCode.objects.filter(user=client_user).values_list("code_hash", flat=True))
+    assert all(entry.startswith("sha256$") for entry in stored)
+    # Groups of four, ending in the 8-character tail: easy to read from paper.
+    assert all(len(code) == 23 and code.count("-") == 3 for code in codes)
+    assert verify_recovery_code(client_user, codes[0].lower()) is True
+
+
+@pytest.mark.django_db
+def test_recovery_code_accepts_the_code_without_punctuation(client_user):
+    code = generate_recovery_codes(client_user, count=1)[0]
+    flattened = code.replace("-", "").lower()
+    assert verify_recovery_code(client_user, flattened) is True
+
+
+@pytest.mark.django_db
 def test_staff_totp_secret_is_encrypted_at_rest(staff):
     staff.refresh_from_db()
     assert staff.totp_secret_encrypted != "JBSWY3DPEHPK3PXP"
