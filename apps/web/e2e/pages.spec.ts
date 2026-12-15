@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { firm } from "../config/firm";
-import { propertyListings } from "../config/properties";
+import { listingPhotos, propertyListings } from "../config/properties";
 import { allPaths } from "./paths";
 
 const paths = allPaths();
@@ -82,6 +82,32 @@ test("the property gallery offers keyboard-accessible enquiry links", async ({ p
 test("an unknown property identifier leaves the enquiry form blank", async ({ page }) => {
   await page.goto("/contact?property=not-a-listed-property");
   await expect(page.getByLabel("How can we help?")).toHaveValue("");
+});
+
+test("the property slideshow advances, opens full screen and lists related properties", async ({ page }) => {
+  const listing = propertyListings[0];
+  test.skip(!listing, "no property listing to preview");
+  if (!listing) return;
+
+  const total = String(listingPhotos(listing).length).padStart(2, "0");
+  await page.goto(`/properties/${listing.slug}`);
+  const gallery = page.getByRole("region", {
+    name: `${listing.title}, ${listing.location} photo gallery`,
+  });
+
+  await expect(gallery.getByText(`Photo 01 / ${total}`, { exact: true })).toBeVisible();
+  await gallery.getByRole("button", { name: "Next photo" }).click();
+  await expect(gallery.getByText(`Photo 02 / ${total}`, { exact: true })).toBeVisible();
+
+  await gallery.getByRole("button", { name: "Open photo full screen" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Next photo" }).click();
+  await expect(dialog).toBeVisible();
+
+  await page.getByRole("button", { name: "Close full-screen photo" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Related properties" })).toBeVisible();
 });
 
 test("acknowledging the cookie notice is remembered in local storage", async ({ page, context }) => {
