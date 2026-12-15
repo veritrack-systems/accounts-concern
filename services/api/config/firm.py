@@ -10,7 +10,16 @@ from functools import lru_cache
 from pathlib import Path
 
 FIRM_PATH = Path(__file__).resolve().parents[3] / "apps" / "web" / "config" / "firm.ts"
-_KEYS = ("name", "tagline", "email", "phone", "phoneE164", "url")
+_KEYS = (
+    "name",
+    "tagline",
+    "email",
+    "consultationsEmail",
+    "supportEmail",
+    "phone",
+    "phoneE164",
+    "url",
+)
 
 
 @lru_cache(maxsize=1)

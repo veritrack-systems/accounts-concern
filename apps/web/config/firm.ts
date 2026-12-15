@@ -3,7 +3,12 @@ export const firm = {
   name: "Accounts Concern",
   tagline: "Accounting · Audit · Tax · Advisory",
   promise: "Clarity in your numbers. Confidence in your next move.",
-  email: "kingsley.owusu@acconcern.com",
+  /** General enquiries inbox. */
+  email: "info@acconcern.com",
+  /** Consultations and appointments. */
+  consultationsEmail: "kingsley.owusu@acconcern.com",
+  /** Help and support. */
+  supportEmail: "support@acconcern.com",
   phone: "+233 (0)244 857 227",
   phoneE164: "+233244857227",
   secondaryPhone: "+233 (0)598 188 799",
@@ -11,7 +16,7 @@ export const firm = {
   url: "https://www.acconcern.com",
   address: {
     street: "Nyamekye Junction, off George Walker Bush Highway, near Hotel De Kofcee",
-    postalAddress: "P.O. Box ML 97, Mallam, Accra, Ghana",
+    postalAddress: "P.O. Box ML 595, Mallam, Accra, Ghana",
     locality: "Accra",
     region: "Greater Accra",
     country: "Ghana",
@@ -32,7 +37,7 @@ export const partners = [
     initials: "KO",
     title: "Managing Partner",
     specialisms: "Accounting | Taxation | Business Advisory",
-    email: firm.email,
+    email: firm.consultationsEmail,
     phone: firm.phone,
     phoneE164: firm.phoneE164,
     photo: "/team/kingsley-owusu.jpg",

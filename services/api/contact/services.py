@@ -6,7 +6,7 @@ from django.conf import settings
 from django.core.mail import EmailMessage
 from django.utils.html import strip_tags
 
-from contact.firm import firm_email
+from contact.firm import consultation_recipients, enquiry_recipients
 from contact.models import Enquiry
 
 logger = logging.getLogger(__name__)
@@ -55,7 +55,11 @@ def store_and_notify(*, kind: str, cleaned: dict, ip_hash: str) -> Enquiry:
         subject=subject,
         body=body,
         from_email=settings.DEFAULT_FROM_EMAIL,
-        to=[firm_email()],
+        to=(
+            consultation_recipients()
+            if kind == Enquiry.Kind.BOOKING
+            else enquiry_recipients()
+        ),
         reply_to=[enquiry.email],
     )
     try:
