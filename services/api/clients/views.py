@@ -46,7 +46,10 @@ class CompanySerializer(serializers.ModelSerializer):
             "industry",
             "currency",
         )
-        read_only_fields = ("id",)
+        # The client is always taken from the URL by the view, never from the
+        # request body. Otherwise a staff user could create a company on one
+        # client's endpoint but attach it to another tenant.
+        read_only_fields = ("id", "client")
 
 
 class MembershipSerializer(serializers.ModelSerializer):
@@ -66,7 +69,18 @@ class MembershipSerializer(serializers.ModelSerializer):
             "can_upload",
             "can_message",
         )
-        read_only_fields = ("id",)
+        # A membership links one user to one client; neither end can be moved
+        # by a PATCH. Changing the client would silently grant access to a
+        # different tenant.
+        read_only_fields = ("id", "user", "client")
+
+
+class MembershipUpdateSerializer(serializers.ModelSerializer):
+    """Only the per-client permissions are editable after the grant."""
+
+    class Meta:
+        model = ClientMembership
+        fields = ("can_upload", "can_message")
 
 
 class StaffAssignmentSerializer(serializers.ModelSerializer):
@@ -154,8 +168,65 @@ class ClientCompanyView(APIView):
         payload = {**request.data, "client": str(client.pk)}
         serializer = CompanySerializer(data=payload)
         serializer.is_valid(raise_exception=True)
-        company = serializer.save()
+        company = serializer.save(client=client)
+        record(
+            action=AuditAction.CLIENT_UPDATED,
+            request=request,
+            actor=request.user,
+            client=client,
+            object_type="client_company",
+            object_id=company.pk,
+            metadata={"created": True},
+        )
         return Response({"company": CompanySerializer(company).data}, status=201)
+
+
+class ClientCompanyDetailView(APIView):
+    """Edit or remove one company belonging to a client the caller can reach."""
+
+    permission_classes = [StaffPermission]
+
+    def _company(self, request, pk):
+        company = (
+            ClientCompany.objects.select_related("client")
+            .filter(pk=pk, client__in=clients_for_user(request.user))
+            .first()
+        )
+        if company is None:
+            raise Http404()
+        return company
+
+    def patch(self, request, pk):
+        company = self._company(request, pk)
+        serializer = CompanySerializer(company, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        record(
+            action=AuditAction.CLIENT_UPDATED,
+            request=request,
+            actor=request.user,
+            client=company.client,
+            object_type="client_company",
+            object_id=company.pk,
+            metadata={"fields": sorted(serializer.validated_data)},
+        )
+        return Response({"company": CompanySerializer(company).data})
+
+    def delete(self, request, pk):
+        company = self._company(request, pk)
+        client = company.client
+        object_id = company.pk
+        company.delete()
+        record(
+            action=AuditAction.CLIENT_UPDATED,
+            request=request,
+            actor=request.user,
+            client=client,
+            object_type="client_company",
+            object_id=object_id,
+            metadata={"deleted": True},
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class MembershipListView(APIView):
@@ -171,8 +242,11 @@ class MembershipListView(APIView):
         return Response({"memberships": MembershipSerializer(queryset, many=True).data})
 
     def post(self, request):
-        from rest_framework import serializers as drf_serializers
-
+        # Granting client access is an assignment action: managers and
+        # partners only, matching the `manage_assignments` capability the UI
+        # gates the control on. A plain staff member sees 404, not a hint.
+        if not request.user.is_elevated:
+            raise Http404()
         data = request.data
         client = clients_for_user(request.user).filter(pk=data.get("client")).first()
         if client is None:
@@ -194,8 +268,57 @@ class MembershipListView(APIView):
                 object_id=membership.pk,
                 metadata={"role": user.role},
             )
-        _ = drf_serializers
         return Response({"membership": MembershipSerializer(membership).data}, status=201)
+
+
+class MembershipDetailView(APIView):
+    """Change the per-client permissions on a membership, or revoke it."""
+
+    permission_classes = [ElevatedPermission]
+
+    def _membership(self, request, pk):
+        membership = (
+            ClientMembership.objects.select_related("user", "client")
+            .filter(pk=pk, client__in=clients_for_user(request.user))
+            .first()
+        )
+        if membership is None:
+            raise Http404()
+        return membership
+
+    def patch(self, request, pk):
+        membership = self._membership(request, pk)
+        serializer = MembershipUpdateSerializer(membership, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        changed = sorted(serializer.validated_data)
+        serializer.save()
+        record(
+            action=AuditAction.MEMBERSHIP_GRANTED,
+            request=request,
+            actor=request.user,
+            client=membership.client,
+            object_type="membership",
+            object_id=membership.pk,
+            metadata={"updated": True, "fields": changed},
+        )
+        return Response({"membership": MembershipSerializer(membership).data})
+
+    def delete(self, request, pk):
+        membership = self._membership(request, pk)
+        client = membership.client
+        user_email = membership.user.email
+        object_id = membership.pk
+        membership.delete()
+        record(
+            action=AuditAction.MEMBERSHIP_REVOKED,
+            request=request,
+            actor=request.user,
+            client=client,
+            object_type="membership",
+            object_id=object_id,
+            metadata={"email": user_email},
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class StaffAssignmentView(APIView):
@@ -303,6 +426,46 @@ class ClientRequestSerializer(serializers.ModelSerializer):
         model = ClientRequest
         fields = ("id", "client", "title", "description", "due_date", "status")
         read_only_fields = ("id", "status")
+
+
+class ClientRequestStatusSerializer(serializers.ModelSerializer):
+    """Staff close a request as fulfilled or cancelled; it never reopens."""
+
+    status = serializers.ChoiceField(
+        choices=[ClientRequest.Status.FULFILLED, ClientRequest.Status.CANCELLED]
+    )
+
+    class Meta:
+        model = ClientRequest
+        fields = ("status",)
+
+
+class ClientRequestDetailView(APIView):
+    """Staff-only status transition for a client document request."""
+
+    permission_classes = [StaffPermission]
+
+    def patch(self, request, pk):
+        item = (
+            ClientRequest.objects.select_related("client")
+            .filter(pk=pk, client__in=clients_for_user(request.user))
+            .first()
+        )
+        if item is None:
+            raise Http404()
+        serializer = ClientRequestStatusSerializer(item, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        record(
+            action=AuditAction.CLIENT_REQUEST_UPDATED,
+            request=request,
+            actor=request.user,
+            client=item.client,
+            object_type="client_request",
+            object_id=item.pk,
+            metadata={"status": item.status},
+        )
+        return Response({"request": ClientRequestSerializer(item).data})
 
 
 # Re-export the permission used by tests and other apps.
