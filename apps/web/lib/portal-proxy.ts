@@ -6,10 +6,11 @@
  * response with safe headers. It never exposes the Django origin or the BFF
  * secret, and it does not pass upstream response headers through blindly.
  *
- * CSRF: Django's CSRF cookie is HttpOnly, so the browser cannot read it. The
- * BFF reads the `portal_csrftoken` cookie from the incoming request and sets
- * Django's expected `X-CSRFToken` header on unsafe methods. A client-supplied
- * `x-csrf-token` is accepted as a fallback, but the cookie is authoritative.
+ * CSRF: the browser's portal client reads the JS-readable `portal_csrf` cookie
+ * and sends `X-CSRFToken` itself. The BFF forwards that header unchanged; it
+ * does not synthesise a token from the HttpOnly cookie, because doing so would
+ * let a cross-site form submit succeed without the client ever presenting a
+ * token (Django's token comparison would compare the cookie to itself).
  */
 
 /** Upstream paths the portal UI is allowed to call. Any other path is a 404. */
@@ -17,6 +18,7 @@ export const ALLOWED_PREFIXES = [
   "auth/",
   "client-dashboard/",
   "clients/",
+  "companies/",
   "memberships/",
   "assignments/",
   "client-requests/",
@@ -36,26 +38,69 @@ const FORWARDED_RESPONSE_HEADERS = ["content-type", "content-disposition", "cach
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+/** Route names, UUIDs and numeric ids only. No percents, slashes or dots-only segments. */
+const SEGMENT_PATTERN = /^[a-zA-Z0-9._-]+$/;
+
 export function apiBaseUrl(): string {
   const configured = process.env.API_URL?.trim();
   if (configured) return configured.replace(/\/$/, "");
   return "http://127.0.0.1:8000";
 }
 
-function normalisePath(path: string): string | null {
+export function normalisePath(path: string): string | null {
   const cleaned = path.replace(/^\/+/, "").split("?")[0];
-  if (cleaned.includes("..") || cleaned.includes("//")) return null;
+  if (!cleaned) return null;
+  // Any percent-encoding is refused outright. Next decodes the catch-all
+  // route parameter once, so a double-encoded `%252e%252e` arrives here as
+  // `%2e%2e`; rejecting `%` closes that bypass before URL parsing can collapse
+  // the `..` segments during fetch.
+  if (cleaned.includes("%")) return null;
+  if (cleaned.includes("\\")) return null;
   if (!ALLOWED_PREFIXES.some((prefix) => cleaned.startsWith(prefix))) return null;
-  return cleaned;
+
+  const trimmed = cleaned.replace(/\/+$/, "");
+  if (!trimmed) return null;
+  const segments = trimmed.split("/");
+  for (const segment of segments) {
+    if (!segment || segment === "." || segment === "..") return null;
+    if (!SEGMENT_PATTERN.test(segment)) return null;
+  }
+
+  // Defence in depth: decode once more and reject traversal characters.
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(cleaned);
+  } catch {
+    return null;
+  }
+  if (
+    decoded.includes("..") ||
+    decoded.includes("\\") ||
+    decoded.startsWith("/") ||
+    decoded.includes("//")
+  ) {
+    return null;
+  }
+
+  return `${trimmed}/`;
 }
 
-function cookieValue(header: string | null, name: string): string | null {
-  if (!header) return null;
-  for (const part of header.split(";")) {
-    const [key, ...rest] = part.trim().split("=");
-    if (key === name) return decodeURIComponent(rest.join("="));
+export function forwardedFor(request: Request): string {
+  // Prefer the edge-populated client IP; a client cannot set it through
+  // Render/Cloudflare. Otherwise take the last X-Forwarded-For hop (the one
+  // appended by the trusted proxy), never the client-supplied first entry.
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const hops = forwarded
+      .split(",")
+      .map((hop) => hop.trim())
+      .filter((hop) => hop.length > 0);
+    const last = hops[hops.length - 1];
+    if (last) return last;
   }
-  return null;
+  return "0.0.0.0";
 }
 
 function unavailable(status: number): Response {
@@ -73,6 +118,28 @@ export async function proxyPortal(request: Request, path: string): Promise<Respo
 
   const url = new URL(request.url);
   const method = request.method.toUpperCase();
+
+  // Build and parse the upstream URL, then re-check the allow-list against the
+  // parsed pathname so URL normalisation can never escape the /api/ prefix.
+  let upstreamUrl: URL;
+  try {
+    upstreamUrl = new URL(`${apiBaseUrl()}/api/${cleaned}`);
+    const base = new URL(apiBaseUrl());
+    if (upstreamUrl.origin !== base.origin) {
+      return Response.json({ status: "error", detail: "Not found." }, { status: 404 });
+    }
+    upstreamUrl.search = url.search;
+  } catch {
+    return Response.json({ status: "error", detail: "Not found." }, { status: 404 });
+  }
+  if (!upstreamUrl.pathname.startsWith("/api/")) {
+    return Response.json({ status: "error", detail: "Not found." }, { status: 404 });
+  }
+  const relative = upstreamUrl.pathname.slice("/api/".length);
+  if (!ALLOWED_PREFIXES.some((prefix) => relative.startsWith(prefix))) {
+    return Response.json({ status: "error", detail: "Not found." }, { status: 404 });
+  }
+
   const headers: Record<string, string> = {
     accept: "application/json",
     "x-forwarded-for": forwardedFor(request),
@@ -82,15 +149,9 @@ export async function proxyPortal(request: Request, path: string): Promise<Respo
   if (cookie) headers.cookie = cookie;
 
   if (UNSAFE_METHODS.has(method)) {
-    // Django validates X-CSRFToken against the secret in the CSRF cookie, and
-    // it rotates that token on login. The HttpOnly `portal_csrftoken` cookie is
-    // therefore authoritative; the JS-readable `portal_csrf` cookie is only a
-    // convenience for direct callers and may be stale after a rotation.
-    const csrf =
-      cookieValue(cookie, "portal_csrftoken") ??
-      cookieValue(cookie, "portal_csrf") ??
-      request.headers.get("x-csrf-token") ??
-      "";
+    // Forward only the client's X-CSRFToken header. Never derive it from the
+    // HttpOnly cookie: that would make Django compare the cookie to itself.
+    const csrf = request.headers.get("x-csrf-token");
     if (csrf) headers["x-csrftoken"] = csrf;
     // Preserve the browser's Origin so Django's CSRF origin check passes when
     // CSRF_TRUSTED_ORIGINS includes the public site. Django compares against
@@ -114,10 +175,11 @@ export async function proxyPortal(request: Request, path: string): Promise<Respo
     }
   }
 
-  const signal = AbortSignal.timeout(15_000);
+  // Downloads can be large; give GET requests a longer budget.
+  const signal = AbortSignal.timeout(method === "GET" ? 60_000 : 15_000);
   let upstream: Response;
   try {
-    upstream = await fetch(`${apiBaseUrl()}/api/${cleaned}${url.search}`, {
+    upstream = await fetch(upstreamUrl.toString(), {
       method,
       headers,
       body,
@@ -139,22 +201,35 @@ export async function proxyPortal(request: Request, path: string): Promise<Respo
     const value = upstream.headers.get(name);
     if (value) responseHeaders.set(name, value);
   }
-  // Pass Set-Cookie through (session rotation, logout) but never a BFF header.
-  const setCookie = upstream.headers.get("set-cookie");
-  if (setCookie) responseHeaders.set("set-cookie", setCookie);
+  // Pass every Set-Cookie header through (session rotation, CSRF rotation,
+  // logout). getSetCookie() preserves multiple headers; get("set-cookie")
+  // would fold them into one malformed value.
+  const setCookies =
+    typeof upstream.headers.getSetCookie === "function"
+      ? upstream.headers.getSetCookie()
+      : (() => {
+          const single = upstream.headers.get("set-cookie");
+          return single ? [single] : [];
+        })();
+  for (const setCookie of setCookies) {
+    if (setCookie) responseHeaders.append("set-cookie", setCookie);
+  }
+  const contentType = upstream.headers.get("content-type") ?? "";
   if (!responseHeaders.has("content-type")) {
     responseHeaders.set("content-type", "application/json");
   }
 
+  // Stream non-JSON successful GET downloads instead of buffering them whole.
+  if (
+    method === "GET" &&
+    upstream.status === 200 &&
+    upstream.body &&
+    contentType &&
+    !contentType.includes("application/json")
+  ) {
+    return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+  }
+
   const payload = await upstream.arrayBuffer();
   return new Response(payload, { status: upstream.status, headers: responseHeaders });
-}
-
-function forwardedFor(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return request.headers.get("x-real-ip")?.trim() || "0.0.0.0";
 }
