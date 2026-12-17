@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import base64
 import contextlib
 import os
+import secrets
 
 import pytest
 from django.db import connection
@@ -12,6 +14,10 @@ from accounts.models import Role, User
 from clients.models import Client, ClientMembership, StaffAssignment
 
 RESTRICTED_ROLE = os.environ.get("RLS_ROLE", "portal_restricted")
+
+
+def generated_encryption_key() -> str:
+    return base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
 
 
 @pytest.fixture(autouse=True)

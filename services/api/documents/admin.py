@@ -1,10 +1,14 @@
 from django.contrib import admin
 
-from .models import *  # noqa: F403
+from .models import Document, DocumentRequestItem
 
-for _model in list(locals().values()):
-    if hasattr(_model, "_meta") and getattr(_model._meta, "app_label", None) == "documents":
-        try:
-            admin.site.register(_model)
-        except admin.sites.AlreadyRegistered:
-            pass
+
+class DocumentAdmin(admin.ModelAdmin):
+    exclude = ("storage_key", "wrapped_key")
+
+    def has_add_permission(self, request):
+        return False
+
+
+admin.site.register(Document, DocumentAdmin)
+admin.site.register(DocumentRequestItem)

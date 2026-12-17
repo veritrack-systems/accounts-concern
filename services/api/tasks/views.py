@@ -51,6 +51,23 @@ class TaskSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ("id",)
 
+    def validate_assignee(self, assignee):
+        if assignee is None:
+            return assignee
+        if not assignee.is_active or not assignee.is_staff_role:
+            raise serializers.ValidationError("Assignee must be active staff.")
+
+        client = self.instance.client if self.instance else None
+        client_id = self.initial_data.get("client")
+        if client_id:
+            client = Client.objects.filter(pk=client_id).first()
+        if client is not None:
+            from clients.models import StaffAssignment
+
+            if not StaffAssignment.objects.filter(user=assignee, client=client).exists():
+                raise serializers.ValidationError("Assignee must be assigned to this client.")
+        return assignee
+
 
 class AppointmentSerializer(serializers.ModelSerializer):
     class Meta:
@@ -66,6 +83,24 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "notes",
         )
         read_only_fields = ("id",)
+
+    def validate(self, attrs):
+        client = attrs.get("client", self.instance.client if self.instance else None)
+        staff = attrs.get("staff", self.instance.staff if self.instance else None)
+        staff_was_changed = "staff" in attrs or self.instance is None or "client" in attrs
+        if staff is not None and staff_was_changed:
+            if not staff.is_active or not staff.is_staff_role:
+                raise serializers.ValidationError(
+                    {"staff": "Choose an active staff member."}
+                )
+            if client is not None:
+                from clients.models import StaffAssignment
+
+                if not StaffAssignment.objects.filter(user=staff, client=client).exists():
+                    raise serializers.ValidationError(
+                        {"staff": "That staff member is not assigned to this client."}
+                    )
+        return attrs
 
 
 class TaskListView(APIView):
@@ -117,13 +152,21 @@ class TaskDetailView(APIView):
             task = Task.objects.filter(
                 pk=pk, client__in=clients_for_user(request.user)
             ).first() or Task.objects.filter(pk=pk, client__isnull=True).first()
+            if "client" in request.data and request.data["client"] is not None:
+                target_client = clients_for_user(request.user).filter(
+                    pk=request.data["client"]
+                ).first()
+                if target_client is None:
+                    raise Http404()
         else:
             task = scope_to_user(Task.objects.all(), request.user).filter(
                 pk=pk, client_visible=True
             ).first()
             if task is not None:
-                # A client may only mark a visible request done.
-                if request.data.get("status") not in {Task.Status.DONE, None}:
+                if (
+                    set(request.data) != {"status"}
+                    or request.data.get("status") != Task.Status.DONE
+                ):
                     return Response(
                         {"status": "error", "detail": "Not allowed."}, status=403
                     )
@@ -193,6 +236,11 @@ class AppointmentListView(APIView):
             from accounts.models import User
 
             staff = User.objects.filter(pk=request.data["staff"], is_active=True).first()
+            if staff is None or not staff.is_staff_role:
+                return Response(
+                    {"status": "error", "detail": "Choose an active staff member."},
+                    status=400,
+                )
 
         if staff is not None and Appointment.objects.filter(
             staff=staff,
@@ -203,6 +251,23 @@ class AppointmentListView(APIView):
             return Response(
                 {"status": "error", "detail": "That time is already booked."}, status=409
             )
+
+        if staff is not None:
+            if not staff.is_active or not staff.is_staff_role:
+                return Response(
+                    {"status": "error", "detail": "Choose an active staff member."},
+                    status=400,
+                )
+            from clients.models import StaffAssignment
+
+            if not StaffAssignment.objects.filter(user=staff, client=client).exists():
+                return Response(
+                    {
+                        "status": "error",
+                        "detail": "That staff member is not assigned to this client.",
+                    },
+                    status=400,
+                )
 
         appointment = Appointment.objects.create(
             client=client,
@@ -237,13 +302,21 @@ class AppointmentDetailView(APIView):
         appointment = scope_to_user(Appointment.objects.all(), request.user).filter(pk=pk).first()
         if appointment is None:
             raise Http404()
+        if request.user.is_staff_role and "client" in request.data:
+            target_client = clients_for_user(request.user).filter(
+                pk=request.data["client"]
+            ).first()
+            if target_client is None:
+                raise Http404()
         if not request.user.is_staff_role:
             # A client may cancel but not reschedule or confirm.
             if set(request.data) - {"status"} or request.data.get("status") != (
                 Appointment.Status.CANCELLED
             ):
                 return Response({"status": "error", "detail": "Not allowed."}, status=403)
-        serializer = AppointmentSerializer(appointment, data=request.data, partial=True)
+        serializer = AppointmentSerializer(
+            appointment, data=request.data, partial=True, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         serializer.save()
         action = (

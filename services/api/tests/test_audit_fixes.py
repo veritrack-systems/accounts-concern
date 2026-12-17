@@ -43,7 +43,7 @@ def test_audit_admin_is_read_only():
 
 def test_document_admin_hides_storage_secrets():
     model_admin = DocumentAdmin(Document, django_admin.site)
-    assert "storage_key" not in model_admin.readonly_fields or True
+    assert "storage_key" not in model_admin.readonly_fields
     assert "storage_key" in model_admin.exclude
     assert "wrapped_key" in model_admin.exclude
     assert model_admin.has_add_permission(None) is False
