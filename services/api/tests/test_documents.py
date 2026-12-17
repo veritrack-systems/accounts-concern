@@ -10,9 +10,9 @@ from audit.models import AuditAction, AuditLog
 from documents.models import Document
 from documents.services import read_document_bytes
 from documents.storage import (
-    InMemoryObjectStore,
     UploadRejected,
     build_download_token,
+    get_store,
     read_download_token,
     reset_store,
     validate_upload,
@@ -22,10 +22,10 @@ from documents.storage import (
 @pytest.fixture(autouse=True)
 def in_memory_store(settings):
     settings.DOCUMENT_STORAGE_BACKEND = "documents.storage.InMemoryObjectStore"
-    InMemoryObjectStore._objects = {}
     reset_store()
+    get_store().clear()
     yield
-    InMemoryObjectStore._objects = {}
+    get_store().clear()
     reset_store()
 
 
@@ -46,7 +46,7 @@ def test_upload_is_encrypted_at_rest_and_downloadable(api_client, client_user, c
     )
     assert response.status_code == 201, response.content
     document = Document.objects.get()
-    stored = InMemoryObjectStore._objects[document.storage_key][0]
+    stored = get_store().get(document.storage_key)
     # Ciphertext, not the original PDF bytes.
     assert not stored.startswith(b"%PDF")
     assert read_document_bytes(document).startswith(b"%PDF")
@@ -188,3 +188,69 @@ def test_versioning_keeps_the_previous_object(api_client, staff, staff_assigned,
     assert second.json()["document"]["version"] == 2
     assert AuditLog.objects.filter(action=AuditAction.DOCUMENT_VERSION_ADDED).exists()
     assert Document.objects.count() == 2
+
+
+# --- requested-documents checklist ------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_a_client_can_tick_off_a_requested_item(api_client, client_user, client_a, membership_a):
+    """``DocumentRequestItem.fulfil`` and its audit action existed with no
+    caller, so a request list could never be completed."""
+    from clients.models import ClientRequest
+    from documents.models import DocumentRequestItem
+
+    request_row = ClientRequest.objects.create(client=client_a, title="Year-end pack")
+    item = DocumentRequestItem.objects.create(request=request_row, label="Bank statements")
+
+    api_client.force_login(client_user)
+    uploaded = api_client.post(
+        "/api/documents/",
+        {"client": str(client_a.pk), "file": pdf("statement.pdf"), "category": "tax"},
+        format="multipart",
+    )
+    assert uploaded.status_code == 201, uploaded.content
+    document_id = uploaded.json()["document"]["id"]
+
+    response = api_client.post(
+        f"/api/document-requests/items/{item.pk}/fulfil/",
+        {"document": document_id},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    item.refresh_from_db()
+    assert item.is_fulfilled
+    assert str(item.document_id) == document_id
+    assert AuditLog.objects.filter(action=AuditAction.DOCUMENT_REQUEST_FULFILLED).exists()
+
+
+@pytest.mark.django_db
+def test_a_client_cannot_fulfil_an_item_with_another_clients_document(
+    api_client, client_user, other_client_user, client_a, client_b, membership_a, membership_b
+):
+    from clients.models import ClientRequest
+    from documents.models import DocumentRequestItem
+
+    request_row = ClientRequest.objects.create(client=client_a, title="Mine")
+    item = DocumentRequestItem.objects.create(request=request_row, label="Statements")
+    from django.test import Client as DjangoClient
+
+    theirs = DjangoClient()
+    theirs.force_login(other_client_user)
+    uploaded = theirs.post(
+        "/api/documents/",
+        {"client": str(client_b.pk), "file": pdf("other.pdf"), "category": "tax"},
+        format="multipart",
+    )
+    assert uploaded.status_code == 201, uploaded.content
+    foreign_id = uploaded.json()["document"]["id"]
+
+    api_client.force_login(client_user)
+    response = api_client.post(
+        f"/api/document-requests/items/{item.pk}/fulfil/",
+        {"document": foreign_id},
+        content_type="application/json",
+    )
+    assert response.status_code == 404
+    item.refresh_from_db()
+    assert item.is_fulfilled is False
