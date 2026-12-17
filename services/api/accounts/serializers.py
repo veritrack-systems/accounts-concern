@@ -32,12 +32,37 @@ class PasswordResetRequestSerializer(serializers.Serializer):
         return value.strip().lower()
 
 
+class PasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(trim_whitespace=False)
+    new_password = serializers.CharField(trim_whitespace=False)
+
+    def validate_new_password(self, value: str) -> str:
+        try:
+            validate_password(value)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(list(error.messages)) from error
+        return value
+
+
 class TotpEnrollSerializer(serializers.Serializer):
     code = serializers.CharField(max_length=10)
 
 
 class RecoveryCodeSerializer(serializers.Serializer):
     code = serializers.CharField(max_length=32)
+
+
+class CurrentPasswordSerializer(serializers.Serializer):
+    """Step-up re-authentication body for second-factor changes.
+
+    ``required=False`` here is deliberate: an absent password is treated the
+    same as a wrong one by the view, so both answer with the single clear
+    message "Enter your current password." instead of a field error envelope.
+    """
+
+    password = serializers.CharField(
+        trim_whitespace=False, required=False, allow_blank=True, max_length=256
+    )
 
 
 class PasskeyRegisterStartSerializer(serializers.Serializer):

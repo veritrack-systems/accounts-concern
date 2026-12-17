@@ -61,6 +61,16 @@ urlpatterns = [
     ),
     path("auth/invite/accept/", views.AcceptInviteView.as_view(), name="invite-accept"),
     path("auth/verify-email/", views.VerifyEmailView.as_view(), name="verify-email"),
+    path(
+        "auth/verify-email/resend/",
+        views.VerifyEmailRequestView.as_view(),
+        name="verify-email-resend",
+    ),
+    path(
+        "auth/password/change/",
+        views.PasswordChangeView.as_view(),
+        name="password-change",
+    ),
     path("users/", views.UserListView.as_view(), name="user-list"),
     path("users/invite/", views.InviteView.as_view(), name="user-invite"),
     path("users/<uuid:pk>/", views.UserDetailView.as_view(), name="user-detail"),

@@ -18,7 +18,7 @@ from rest_framework.views import APIView
 
 from audit.models import AuditAction
 from audit.services import record
-from clients.tenancy import PartnerPermission, StaffPermission
+from clients.tenancy import PartnerPermission, StaffPermission, clients_for_user
 
 from . import passkeys as passkey_service
 from .auth import (
@@ -26,16 +26,20 @@ from .auth import (
     CHALLENGE_SESSION_KEY,
     LoginBlocked,
     authenticate_and_login,
+    can_use_portal,
     login_without_password,
     logout,
+    portal_block_reason,
 )
-from .models import AccountToken, Role, User
+from .models import AccountToken, Role, User, may_manage
 from .serializers import (
+    CurrentPasswordSerializer,
     InviteSerializer,
     LoginSerializer,
     PasskeyLoginFinishSerializer,
     PasskeyLoginStartSerializer,
     PasskeyRegisterFinishSerializer,
+    PasswordChangeSerializer,
     PasswordResetRequestSerializer,
     RecoveryCodeSerializer,
     SetPasswordSerializer,
@@ -51,6 +55,7 @@ from .services import (
     new_totp_secret,
     send_invite,
     send_password_reset,
+    send_verification,
     totp_provisioning_uri,
     unlock_user,
     verify_recovery_code,
@@ -97,6 +102,24 @@ def _enrolment_user(request) -> User:
     return request.enrolment_user
 
 
+def _require_current_password(request):
+    """Step-up check for changing second factors.
+
+    A stolen session must not be enough to remove a passkey, regenerate
+    recovery codes or switch MFA off: those changes silently downgrade the
+    account. Require the current password on every call, and return the error
+    response when it is absent or wrong; ``None`` means the caller re-authenticated.
+    """
+    serializer = CurrentPasswordSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    password = serializer.validated_data.get("password", "")
+    if not password or not request.user.check_password(password):
+        return Response(
+            {"status": "error", "detail": "Enter your current password."}, status=400
+        )
+    return None
+
+
 def _finish_enrolment(request, user: User) -> None:
     """Drop the bootstrap session and establish a real one."""
     request.session.pop(BOOTSTRAP_SESSION_KEY, None)
@@ -128,9 +151,44 @@ class MfaThrottle(SimpleRateThrottle):
 
 
 def _user_payload(user: User) -> dict:
-    from clients.tenancy import clients_for_user
+    """The session payload the portal shell and pages shape themselves around.
 
-    visible = clients_for_user(user)
+    ``capabilities`` is the server's answer to "what may this person do", so the
+    UI can hide an action instead of showing one that fails. The API remains the
+    authority: every capability here is enforced by a permission class or a
+    view-level check, and this list mirrors those checks.
+    """
+    from clients.models import ClientMembership
+    from clients.tenancy import clients_for_user, rls_scope
+
+    # Login and MFA verification resolve the user inside the view, after the
+    # RLS middleware already saw an anonymous request. Set the session context
+    # here so the FORCEd client-scoped policies return this user's rows.
+    with rls_scope(user):
+        visible = clients_for_user(user)
+        is_staff = user.is_staff_role
+        # A client may only upload or message where the membership grants it.
+        upload_clients: list[str] = []
+        message_clients: list[str] = []
+        if user.role == Role.CLIENT:
+            memberships = ClientMembership.objects.filter(
+                user=user, client__in=visible
+            ).values("client_id", "can_upload", "can_message")
+            for row in memberships:
+                if row["can_upload"]:
+                    upload_clients.append(str(row["client_id"]))
+                if row["can_message"]:
+                    message_clients.append(str(row["client_id"]))
+        else:
+            ids = [str(pk) for pk in visible.values_list("id", flat=True)]
+            upload_clients = ids
+            message_clients = ids
+        client_ids = [str(pk) for pk in visible.values_list("id", flat=True)]
+        clients = [
+            {"id": str(pk), "display_name": name}
+            for pk, name in visible.values_list("id", "display_name")
+        ]
+
     return {
         "id": str(user.pk),
         "email": user.email,
@@ -138,11 +196,24 @@ def _user_payload(user: User) -> dict:
         "role": user.role,
         "has_mfa": user.has_mfa,
         "is_email_verified": user.is_email_verified,
-        "client_ids": [str(pk) for pk in visible.values_list("id", flat=True)],
-        "clients": [
-            {"id": str(pk), "display_name": name}
-            for pk, name in visible.values_list("id", "display_name")
-        ],
+        "client_ids": client_ids,
+        "clients": clients,
+        "capabilities": {
+            # Administration.
+            "manage_team": is_staff,
+            "manage_assignments": user.is_elevated,
+            "create_clients": user.is_partner,
+            "view_audit": user.is_partner,
+            "unlock_users": user.is_partner,
+            # Work.
+            "create_tasks": is_staff,
+            "create_requests": is_staff,
+            "book_for_client": is_staff,
+            # Per-client grants, so a screen can hide the control for a client
+            # the person may read but not write to.
+            "upload_clients": upload_clients,
+            "message_clients": message_clients,
+        },
     }
 
 
@@ -171,6 +242,13 @@ class LoginView(APIView):
             # Password accepted, no factor yet. The session can reach only the
             # enrolment endpoints; the client must send the user there.
             return Response({"status": "enrolment_required"}, status=200)
+
+        # A client whose address was never verified gets a session but no
+        # portal. The UI shows the resend option on this status.
+        reason = portal_block_reason(user)
+        if reason is not None:
+            return Response({"status": reason, "user": _user_payload(user)}, status=200)
+
         return Response({"status": "ok", "user": _user_payload(user)})
 
 
@@ -202,6 +280,11 @@ class SessionView(APIView):
         user = request.user
         if not user.is_authenticated or not user.is_active:
             return Response({"status": "error", "detail": "Not signed in."}, status=401)
+        # An unverified client can hold a session but not use the portal. Say so
+        # explicitly instead of reporting "ok" and failing on the next request.
+        reason = portal_block_reason(user)
+        if reason is not None:
+            return Response({"status": reason, "user": _user_payload(user)}, status=200)
         return Response({"status": "ok", "user": _user_payload(user)})
 
 
@@ -359,6 +442,23 @@ class PasskeyLoginFinishView(APIView):
         )
         if passkey is None or not passkey.user.is_active:
             return Response({"status": "error", "detail": "Passkey not recognised."}, status=400)
+        user = passkey.user
+        # Lockout is checked here as well as at start, because a challenge can
+        # be started before the lock and finished after it. Without this a
+        # locked user could still sign in with a passkey.
+        if is_locked(user):
+            record(
+                action=AuditAction.LOGIN_FAILED,
+                request=request,
+                actor=user,
+                object_type="user",
+                object_id=user.pk,
+                metadata={"reason": "locked", "method": "passkey"},
+            )
+            return Response(
+                {"status": "error", "detail": "The account is locked. Try again later."},
+                status=423,
+            )
         try:
             verification = passkey_service.verify_authentication(
                 credential=credential, expected_challenge=challenge, passkey=passkey
@@ -368,7 +468,6 @@ class PasskeyLoginFinishView(APIView):
         from .services import touch_passkey
 
         touch_passkey(passkey, verification.new_sign_count)
-        user = passkey.user
         request.session.pop(CHALLENGE_SESSION_KEY, None)
         login_without_password(request, user)
         record(
@@ -448,9 +547,25 @@ class PasskeyRemoveView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
+        failed = _require_current_password(request)
+        if failed is not None:
+            return failed
         passkey = request.user.passkeys.filter(pk=pk).first()
         if passkey is None:
             return Response({"status": "error", "detail": "Not found."}, status=404)
+        # Staff must always hold a second factor. Removing the last passkey of a
+        # staff account with no authenticator would lock it out of the portal
+        # (and out of enrolment, since enrolment needs a session).
+        if request.user.is_staff_role:
+            remaining = request.user.passkeys.exclude(pk=passkey.pk).exists()
+            if not remaining and not request.user.totp_confirmed:
+                return Response(
+                    {
+                        "status": "error",
+                        "detail": "Staff accounts must keep a second factor.",
+                    },
+                    status=400,
+                )
         passkey.delete()
         request.user.refresh_mfa_enabled()
         record(
@@ -520,6 +635,9 @@ class RecoveryRegenerateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        failed = _require_current_password(request)
+        if failed is not None:
+            return failed
         codes = generate_recovery_codes(request.user)
         record(
             action=AuditAction.RECOVERY_CODES_REGENERATED,
@@ -536,6 +654,9 @@ class MfaDisableView(APIView):
 
     def post(self, request):
         user = request.user
+        failed = _require_current_password(request)
+        if failed is not None:
+            return failed
         if user.is_staff_role:
             return Response(
                 {"status": "error", "detail": "Staff accounts must keep a second factor."},
@@ -544,7 +665,17 @@ class MfaDisableView(APIView):
         user.totp_secret_encrypted = ""
         user.totp_confirmed = False
         user.totp_last_step = None
-        user.refresh_mfa_enabled()
+        # Write the cleared factor and the mirror flag in one UPDATE; previously
+        # only the flag was saved and the authenticator stayed enrolled.
+        user.mfa_enabled = user.passkeys.exists()
+        user.save(
+            update_fields=[
+                "totp_secret_encrypted",
+                "totp_confirmed",
+                "totp_last_step",
+                "mfa_enabled",
+            ]
+        )
         record(
             action=AuditAction.MFA_DISABLED,
             request=request,
@@ -565,9 +696,17 @@ class InviteView(APIView):
         serializer = InviteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if data["role"] == Role.PARTNER and not request.user.is_partner:
+        # You may only invite a role you can manage. Every staff role could
+        # invite, but inviting a manager or partner was previously allowed for
+        # anyone: a staff member could invite a manager to an address they
+        # control, accept the invitation, and sign in with more rights.
+        if not may_manage(request.user.role, data["role"]):
             return Response(
-                {"status": "error", "detail": "Only a partner can invite a partner."}, status=403
+                {
+                    "status": "error",
+                    "detail": "You cannot invite that role. Ask a partner to do it.",
+                },
+                status=403,
             )
         with transaction.atomic():
             user = User.objects.create_user(
@@ -690,6 +829,71 @@ class VerifyEmailView(APIView):
         return Response({"status": "ok"})
 
 
+class VerifyEmailRequestView(APIView):
+    """Send a fresh verification link to the signed-in caller.
+
+    A client whose account was created without going through an invitation can
+    hold a session and still be refused the portal. Until now nothing issued a
+    VERIFY token, so that account was stuck. This is that path.
+
+    Deliberately not ``AllowAny``: the caller must prove they hold the session
+    for the address, so this cannot be used to spray mail at arbitrary inboxes.
+    """
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ResetThrottle]
+
+    def post(self, request):
+        user = request.user
+        if user.is_email_verified:
+            return Response({"status": "ok", "detail": "This address is already verified."})
+        token = issue_token(user, AccountToken.Kind.VERIFY, created_by=user)
+        send_verification(user, token)
+        return Response({"status": "ok", "detail": "Check your inbox for a new link."})
+
+
+class PasswordChangeView(APIView):
+    """Change the password of the signed-in account, knowing the current one.
+
+    A reset link proves control of the mailbox; this proves control of the
+    account. Both clear the lockout state so a user who was locked out can get
+    back in, and both are audited.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = PasswordChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = request.user
+        if not user.check_password(serializer.validated_data["current_password"]):
+            record(
+                action=AuditAction.LOGIN_FAILED,
+                request=request,
+                actor=user,
+                object_type="user",
+                object_id=user.pk,
+                metadata={"reason": "password_change_wrong_current"},
+            )
+            return Response(
+                {"status": "error", "detail": "That password is not correct."}, status=400
+            )
+        user.set_password(serializer.validated_data["new_password"])
+        user.failed_attempts = 0
+        user.locked_until = None
+        user.save(update_fields=["password", "failed_attempts", "locked_until"])
+        # Changing the password invalidates every other session for this user.
+        request.session.cycle_key()
+        record(
+            action=AuditAction.PASSWORD_CHANGED,
+            request=request,
+            actor=user,
+            object_type="user",
+            object_id=user.pk,
+        )
+        return Response({"status": "ok"})
+
+
 # --- User management -----------------------------------------------------------
 
 
@@ -707,6 +911,36 @@ class UserListView(APIView):
         return Response({"users": UserSerializer(users, many=True).data})
 
 
+def _can_manage_account(actor: User, target: User) -> bool:
+    """Whether ``actor`` may administer ``target`` through the team endpoint.
+
+    Two independent gates, both required:
+
+    * rank — ``may_manage`` (a partner may manage any staff account; other
+      roles only strictly lower ones);
+    * tenant scope — a CLIENT account may only be managed by staff who share
+      at least one client with it. Every staff member used to be able to PATCH
+      any client user in any tenant, which is cross-tenant account takeover.
+      Partners see every client, so this admits them for any client that has
+      at least one membership; clients with no membership are not in scope.
+
+    A target outside either gate is answered as not found, never disclosed.
+    """
+    if not may_manage(actor.role, target.role):
+        return False
+    if target.role == Role.CLIENT:
+        from clients.models import ClientMembership
+
+        if actor.role == Role.PARTNER:
+            # A partner sees every client, so every client account is in scope
+            # — including one that has not been given a membership yet.
+            return True
+        return ClientMembership.objects.filter(
+            user=target, client__in=clients_for_user(actor)
+        ).exists()
+    return True
+
+
 class UserDetailView(APIView):
     permission_classes = [StaffPermission]
 
@@ -714,14 +948,46 @@ class UserDetailView(APIView):
         user = User.objects.filter(pk=pk).first()
         if user is None:
             return Response({"status": "error", "detail": "Not found."}, status=404)
-        if user.role == Role.PARTNER and not request.user.is_partner:
+        # A person cannot administer their own account through this endpoint.
+        # Self-service is the password, passkey and recovery endpoints.
+        if user == request.user:
+            return Response(
+                {"status": "error", "detail": "Manage your own account from Security."},
+                status=403,
+            )
+        # Managing an account requires outranking it and, for a client account,
+        # sharing at least one client with the caller. Without the rank check a
+        # plain staff member could PATCH any other user to partner; without the
+        # scope check any staff member could deactivate any tenant's clients.
+        if not _can_manage_account(request.user, user):
+            # Do not confirm the account exists to someone who cannot manage it.
             return Response({"status": "error", "detail": "Not found."}, status=404)
         serializer = UserUpdateSerializer(user, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         changed = set(serializer.validated_data)
+        requested_role = serializer.validated_data.get("role")
+        if requested_role and not may_manage(request.user.role, requested_role):
+            return Response(
+                {"status": "error", "detail": "You cannot grant a role you do not outrank."},
+                status=403,
+            )
+        deactivating = "is_active" in changed and serializer.validated_data["is_active"] is False
+        demoting = "role" in changed and user.role == Role.PARTNER
+        if (deactivating or demoting) and user.role == Role.PARTNER:
+            remaining = (
+                User.objects.filter(role=Role.PARTNER, is_active=True)
+                .exclude(pk=user.pk)
+                .exists()
+            )
+            if not remaining:
+                return Response(
+                    {"status": "error", "detail": "The last active partner cannot be removed."},
+                    status=409,
+                )
         serializer.save()
         record(
-            action=AuditAction.USER_PERMISSIONS_CHANGED,
+            action=AuditAction.USER_DEACTIVATED if deactivating
+            else AuditAction.USER_PERMISSIONS_CHANGED,
             request=request,
             actor=request.user,
             object_type="user",
@@ -744,4 +1010,10 @@ class UnlockUserView(APIView):
 
 class MeView(APIView):
     def get(self, request):
-        return Response({"status": "ok", "user": _user_payload(request.user)})
+        return Response(
+            {
+                "status": "ok",
+                "user": _user_payload(request.user),
+                "can_use_portal": can_use_portal(request.user),
+            }
+        )
