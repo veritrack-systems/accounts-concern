@@ -4,7 +4,6 @@ import { PortalShell } from "@/components/portal-shell";
 import { PortalPageHeader } from "@/components/portal-ui";
 import { PortalSecurity, PortalUnverifiedEmail } from "@/components/portal-security";
 import { sessionState } from "@/lib/portal-session";
-import { unreadMessageCount } from "@/lib/portal-server";
 
 export const metadata: Metadata = { title: "Security", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -27,9 +26,8 @@ export default async function SettingsPage() {
   }
   if (state.status !== "ok") redirect("/portal/login");
   const user = state.user;
-  const unread = await unreadMessageCount();
   return (
-    <PortalShell user={user} badges={unread ? { "/portal/messages": unread } : {}}>
+    <PortalShell user={user}>
       <PortalPageHeader
         eyebrow="Your account"
         title="Security &amp; sign-in"

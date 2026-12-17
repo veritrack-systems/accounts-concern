@@ -63,6 +63,9 @@ class MessageSerializer(serializers.ModelSerializer):
 
     def get_attachments(self, obj):
         user = self.context.get("user")
+        if user is None:
+            request = self.context.get("request")
+            user = getattr(request, "user", None) if request else None
         is_client = user is not None and getattr(user, "role", None) == Role.CLIENT
         items = obj.attachments.select_related("document")
         if is_client:

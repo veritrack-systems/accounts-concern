@@ -123,15 +123,15 @@ export function Stat({
 }
 
 export function EmptyState({
+  icon,
   title,
   description,
   action,
-  icon,
 }: {
+  icon?: React.ReactNode;
   title: string;
   description: string;
   action?: React.ReactNode;
-  icon?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-white px-6 py-12 text-center">
@@ -173,7 +173,7 @@ export function Alert({
 
 /** A skeleton block, so a loading screen holds the same shape as its content. */
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-lg bg-parchment", className)} />;
+  return <div aria-hidden="true" className={cn("animate-pulse rounded-lg bg-parchment", className)} />;
 }
 
 export function formatDate(value: string | null | undefined): string {

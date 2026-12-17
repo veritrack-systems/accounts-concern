@@ -8,15 +8,16 @@ from config.checks import (
     TEST_FALLBACK_ENCRYPTION_KEY,
     assert_production_settings,
 )
+from tests.conftest import generated_encryption_key
 
-REAL_KEY = "rcXQhqDa0wCE7BLErSaBnMxGzjKc2Lp_yvdmtQg52zQ="
-OTHER_REAL_KEY = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
+REAL_KEY = generated_encryption_key()
+OTHER_REAL_KEY = generated_encryption_key()
 
 
 def production_env(**overrides: str | None) -> dict[str, str]:
     env = {
         "DJANGO_SECRET_KEY": "x" * 40,
-        "ALLOWED_HOSTS": "accounts-concern.onrender.com",
+        "ALLOWED_HOSTS": "api.invalid",
         "DATABASE_URL": "postgres://db.invalid/app",
         "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
         "BFF_SHARED_SECRET": "x" * MIN_BFF_SHARED_SECRET_LENGTH,
@@ -25,11 +26,11 @@ def production_env(**overrides: str | None) -> dict[str, str]:
         "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
         "R2_ACCESS_KEY_ID": "access-key-id",
         "R2_SECRET_ACCESS_KEY": "secret-access-key",
-        "WEBAUTHN_RP_ID": "portal.example.test",
-        "WEBAUTHN_ORIGINS": "https://portal.example.test",
+        "WEBAUTHN_RP_ID": "portal.invalid",
+        "WEBAUTHN_ORIGINS": "https://portal.invalid",
         "ADMIN_URL": "manage-internal/",
-        "PORTAL_BASE_URL": "https://portal.example.test",
-        "CSRF_TRUSTED_ORIGINS": "https://portal.example.test",
+        "PORTAL_BASE_URL": "https://portal.invalid",
+        "CSRF_TRUSTED_ORIGINS": "https://portal.invalid",
         "RESEND_API_KEY": "re_test_key",
         "DEFAULT_FROM_EMAIL": "website@example.com",
     }
