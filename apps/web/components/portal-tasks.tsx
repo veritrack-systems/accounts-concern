@@ -20,7 +20,7 @@ const COLUMNS = [
 
 const PRIORITY_TONE = { high: "danger", normal: "info", low: "neutral" } as const;
 
-export function PortalTasks({ isStaff }: { isStaff: boolean }) {
+export function PortalTasks({ isStaff, canCreate }: { isStaff: boolean; canCreate: boolean }) {
   const [tasks, setTasks] = useState<PortalTask[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -96,7 +96,7 @@ export function PortalTasks({ isStaff }: { isStaff: boolean }) {
     <div className="space-y-4">
       {error ? <Alert>{error}</Alert> : null}
 
-      {isStaff ? (
+      {canCreate ? (
         <div className="flex justify-end">
           <button
             type="button"
@@ -108,7 +108,7 @@ export function PortalTasks({ isStaff }: { isStaff: boolean }) {
         </div>
       ) : null}
 
-      {showForm && isStaff ? (
+      {showForm && canCreate ? (
         <Panel className="p-5">
           <form onSubmit={onCreate} className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm font-semibold text-midnight sm:col-span-2">

@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { PortalShell } from "@/components/portal-shell";
 import { PortalPageHeader } from "@/components/portal-ui";
 import { PortalTasks } from "@/components/portal-tasks";
-import { currentUser } from "@/lib/portal-session";
+import { capabilitiesOf, currentUser } from "@/lib/portal-session";
+import { unreadMessageCount } from "@/lib/portal-server";
 
 export const metadata: Metadata = { title: "Tasks", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -11,9 +12,11 @@ export const dynamic = "force-dynamic";
 export default async function TasksPage() {
   const user = await currentUser();
   if (!user) redirect("/portal/login");
+  const caps = capabilitiesOf(user);
   const isStaff = user.role !== "client";
+  const unread = await unreadMessageCount();
   return (
-    <PortalShell user={user}>
+    <PortalShell user={user} badges={unread ? { "/portal/messages": unread } : {}}>
       <PortalPageHeader
         eyebrow={isStaff ? "Work" : "Requests"}
         title={isStaff ? "Task board" : "Your tasks"}
@@ -24,7 +27,7 @@ export default async function TasksPage() {
         }
       />
       <div className="mt-8">
-        <PortalTasks isStaff={isStaff} />
+        <PortalTasks isStaff={isStaff} canCreate={caps.create_tasks} />
       </div>
     </PortalShell>
   );
