@@ -74,19 +74,32 @@ def validate_upload(*, filename: str, content_type: str, size: int, header: byte
         raise UploadRejected("The file is larger than 25 MB.", status=413)
     if content_type not in ALLOWED_TYPES:
         raise UploadRejected("This file type is not accepted.")
-    if header:
-        matched = [types for magic, types in _MAGIC.items() if header.startswith(magic)]
-        if matched and content_type not in set().union(*matched):
-            raise UploadRejected("The file contents do not match its type.")
     if not filename or len(filename) > 255:
         raise UploadRejected("The file name is not valid.")
+    # Header injection (CR/LF) or control characters in a filename would reach
+    # Content-Disposition; refuse at the door rather than escape at every use.
+    if any(ord(char) < 32 or ord(char) == 127 for char in filename):
+        raise UploadRejected("The file name is not valid.")
+    if any(char in filename for char in ('"', "/", "\\")):
+        raise UploadRejected("The file name is not valid.")
+    if header:
+        matched = [types for magic, types in _MAGIC.items() if header.startswith(magic)]
+        if matched:
+            if content_type not in set().union(*matched):
+                raise UploadRejected("The file contents do not match its type.")
+        elif content_type not in {"text/csv", "text/plain"}:
+            # A binary type with no recognised magic number is either mislabelled
+            # or an executable renamed to a document extension.
+            raise UploadRejected("The file contents do not match its type.")
 
 
 def scan_for_malware(*, filename: str, content: bytes) -> tuple[bool, str]:
     """A malware-scan hook. The default implementation is structural.
 
     A ClamAV or vendor scanner plugs in here without changing callers. Returning
-    ``(False, reason)`` rejects the upload.
+    ``(False, reason)`` rejects the upload. This stub only catches the EICAR
+    test string; it is not a real antivirus and ``Document.malware_scanned`` is
+    only as strong as this hook.
     """
     if b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE" in content:
         return False, "malware-signature"
@@ -107,7 +120,8 @@ class ObjectStore(ABC):
 class InMemoryObjectStore(ObjectStore):
     """Test backend. Process-local; nothing is written to disk or the network."""
 
-    _objects: dict[str, tuple[bytes, str]] = {}
+    def __init__(self):
+        self._objects: dict[str, tuple[bytes, str]] = {}
 
     def put(self, key: str, data: bytes, *, content_type: str) -> None:
         self._objects[key] = (data, content_type)
@@ -131,8 +145,12 @@ class LocalPrivateObjectStore(ObjectStore):
         root = settings.PRIVATE_MEDIA_ROOT
         if root is None:
             raise RuntimeError("PRIVATE_MEDIA_ROOT is not configured.")
+        root_real = os.path.realpath(root)
         safe = key.replace("..", "_").lstrip("/")
-        return os.path.join(root, safe)  # noqa: PTH118
+        candidate = os.path.realpath(os.path.join(root_real, safe))  # noqa: PTH118
+        if os.path.commonpath([root_real, candidate]) != root_real:
+            raise ValueError("Storage key escapes the private media root.")
+        return candidate
 
     def put(self, key: str, data: bytes, *, content_type: str) -> None:
         path = self._path(key)

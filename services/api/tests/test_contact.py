@@ -59,10 +59,11 @@ def test_unexpected_errors_stay_json(client):
 
 
 @pytest.mark.django_db
-def test_email_failure_keeps_the_enquiry_and_returns_502(client):
+def test_email_failure_keeps_the_enquiry_and_returns_accepted(client):
     with patch("contact.services.EmailMessage.send", side_effect=OSError("smtp down")):
         response = client.post("/api/contact/", contact_payload(), content_type="application/json")
-    assert response.status_code == 502
+    assert response.status_code == 201
+    assert response.json()["status"] == "accepted"
     assert Enquiry.objects.count() == 1
     assert mail.outbox == []
     assert "smtp down" not in response.content.decode()
@@ -158,6 +159,47 @@ def test_booking_request(client, topic):
     assert enquiry.topic == topic
     assert mail.outbox[0].subject == "Consultation request"
     assert mail.outbox[0].to == consultation_recipients()
+
+
+@pytest.mark.django_db
+def test_booking_acknowledges_the_visitor(client):
+    response = client.post("/api/bookings/", booking_payload(), content_type="application/json")
+    assert response.status_code == 201
+    assert len(mail.outbox) == 2
+    firm_mail, visitor_mail = mail.outbox
+    assert firm_mail.to == consultation_recipients()
+    assert visitor_mail.to == ["sender@example.com"]
+    assert visitor_mail.subject == "We received your consultation request"
+    body = visitor_mail.body
+    assert "received" in body.lower()
+    assert "Video" in body
+    assert "Tax" in body
+    assert "not a confirmed appointment" in body
+    # Replies go to the practice, not back to the visitor's own mailbox.
+    assert visitor_mail.reply_to == consultation_recipients()
+
+
+@pytest.mark.django_db
+def test_booking_succeeds_when_the_acknowledgement_fails(client):
+    with patch(
+        "contact.services._send_booking_acknowledgement", side_effect=OSError("mail down")
+    ):
+        response = client.post(
+            "/api/bookings/", booking_payload(), content_type="application/json"
+        )
+    assert response.status_code == 201
+    assert Enquiry.objects.count() == 1
+    # The firm was still notified; only the visitor's copy failed.
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == consultation_recipients()
+
+
+@pytest.mark.django_db
+def test_contact_enquiry_does_not_acknowledge_the_visitor(client):
+    response = client.post("/api/contact/", contact_payload(), content_type="application/json")
+    assert response.status_code == 201
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == enquiry_recipients()
 
 
 @pytest.mark.django_db

@@ -7,12 +7,13 @@ import re
 from django.conf import settings
 from django.core.mail import EmailMessage
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import Role
+from accounts.models import STAFF_ROLES, Role
 from audit.models import AuditAction
 from audit.services import record
 from clients.models import Client
@@ -21,7 +22,7 @@ from clients.tenancy import (
     StaffPermission,
     can_access_client,
     can_message,
-    scope_to_user,
+    clients_for_user,
 )
 from documents.models import Document
 
@@ -30,6 +31,25 @@ from .models import Message, MessageAttachment, ReadReceipt, Thread
 # Characters that would let stored content break out of the plain-text body.
 # React escapes on render; this is for the email notification only.
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def visible_threads(user):
+    """Threads a user may read or post to.
+
+    A client contact must be a participant on the thread, not merely a member
+    of the same client organisation; otherwise every contact at a company
+    could read private conversations they were never added to. Practice staff
+    see threads for clients in their scope, and participants always see their
+    own threads even if the thread sits on a client they no longer manage.
+    """
+    scoped = Thread.objects.filter(client__in=clients_for_user(user))
+    if user.role == Role.CLIENT:
+        return scoped.filter(participants=user).distinct()
+    if user.role in STAFF_ROLES:
+        return Thread.objects.filter(
+            Q(participants=user) | Q(client__in=clients_for_user(user))
+        ).distinct()
+    return Thread.objects.none()
 
 
 class MessageSerializer(serializers.ModelSerializer):
@@ -42,21 +62,51 @@ class MessageSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_attachments(self, obj):
-        attachments = obj.attachments.select_related("document")
-        request = self.context.get("request")
-        if request and request.user.role == Role.CLIENT:
-            attachments = attachments.filter(document__visibility=Document.Visibility.CLIENT)
+        user = self.context.get("user")
+        if user is None:
+            request = self.context.get("request")
+            user = getattr(request, "user", None) if request else None
+        is_client = user is not None and getattr(user, "role", None) == Role.CLIENT
+        items = obj.attachments.select_related("document")
+        if is_client:
+            items = items.filter(document__visibility=Document.Visibility.CLIENT)
         return [
             {"id": str(item.document_id), "filename": item.document.filename}
-            for item in attachments
+            for item in items
         ]
 
 
 class ThreadSerializer(serializers.ModelSerializer):
+    unread = serializers.SerializerMethodField()
+    last_message = serializers.SerializerMethodField()
+
     class Meta:
         model = Thread
-        fields = ("id", "client", "subject", "created_at", "updated_at")
+        fields = ("id", "client", "subject", "created_at", "updated_at", "unread", "last_message")
         read_only_fields = fields
+
+    def get_unread(self, obj) -> int:
+        user = self.context.get("user")
+        if user is None or not user.is_authenticated:
+            return 0
+        # Anything in this thread the caller did not send and has not read.
+        return (
+            obj.messages.exclude(sender=user)
+            .exclude(receipts__user=user)
+            .count()
+        )
+
+    def get_last_message(self, obj) -> dict | None:
+        last = obj.messages.select_related("sender").order_by("-created_at").first()
+        if last is None:
+            return None
+        # A one-line preview is enough for a list; the body is not truncated in
+        # storage, so this never changes what the thread itself shows.
+        return {
+            "body": last.body[:140],
+            "sender_email": last.sender.email if last.sender else None,
+            "created_at": last.created_at,
+        }
 
 
 class ThreadListView(APIView):
@@ -64,13 +114,15 @@ class ThreadListView(APIView):
     serializer_class = ThreadSerializer
 
     def get(self, request):
-        queryset = scope_to_user(Thread.objects.all(), request.user)
-        if request.user.role == Role.CLIENT:
-            queryset = queryset.filter(participants=request.user)
+        queryset = visible_threads(request.user)
         client_id = request.query_params.get("client")
         if client_id:
             queryset = queryset.filter(client_id=client_id)
-        return Response({"threads": ThreadSerializer(queryset[:200], many=True).data})
+        threads = queryset.prefetch_related("messages")
+        payload = ThreadSerializer(
+            threads[:200], many=True, context={"user": request.user}
+        ).data
+        return Response({"threads": payload})
 
     def post(self, request):
         client = Client.objects.filter(pk=request.data.get("client")).first()
@@ -82,7 +134,12 @@ class ThreadListView(APIView):
         thread = Thread.objects.create(
             client=client, subject=subject, created_by=request.user
         )
+        # The creator, plus whoever on the practice side is responsible for the
+        # client, so a reply from the practice reaches a real person rather than
+        # only the sender. Without this the notification on the first reply had
+        # nowhere to go.
         thread.participants.add(request.user)
+        thread.participants.add(*_practice_contacts(client))
         record(
             action=AuditAction.THREAD_CREATED,
             request=request,
@@ -91,7 +148,10 @@ class ThreadListView(APIView):
             object_type="thread",
             object_id=thread.pk,
         )
-        return Response({"thread": ThreadSerializer(thread).data}, status=201)
+        return Response(
+            {"thread": ThreadSerializer(thread, context={"user": request.user}).data},
+            status=201,
+        )
 
 
 class ThreadDetailView(APIView):
@@ -99,17 +159,32 @@ class ThreadDetailView(APIView):
     serializer_class = MessageSerializer
 
     def get(self, request, pk):
-        queryset = scope_to_user(Thread.objects.all(), request.user)
-        if request.user.role == Role.CLIENT:
-            queryset = queryset.filter(participants=request.user)
-        thread = queryset.filter(pk=pk).first()
+        thread = visible_threads(request.user).filter(pk=pk).first()
         if thread is None:
             raise Http404()
         messages = thread.messages.select_related("sender").prefetch_related("attachments")
-        # Reading the thread marks it read for the caller.
-        for message in messages:
-            if message.sender_id != request.user.pk:
-                ReadReceipt.objects.get_or_create(message=message, user=request.user)
+        # Reading the thread marks it read for the caller. Only messages the
+        # caller did not send count, and the whole batch is written in one
+        # INSERT rather than a query per message.
+        unread_ids = [
+            message.pk
+            for message in messages
+            if message.sender_id != request.user.pk
+        ]
+        if unread_ids:
+            already = set(
+                ReadReceipt.objects.filter(
+                    user=request.user, message_id__in=unread_ids
+                ).values_list("message_id", flat=True)
+            )
+            ReadReceipt.objects.bulk_create(
+                [
+                    ReadReceipt(message_id=pk, user=request.user)
+                    for pk in unread_ids
+                    if pk not in already
+                ],
+                ignore_conflicts=True,
+            )
         record(
             action=AuditAction.THREAD_READ,
             request=request,
@@ -120,9 +195,9 @@ class ThreadDetailView(APIView):
         )
         return Response(
             {
-                "thread": ThreadSerializer(thread).data,
+                "thread": ThreadSerializer(thread, context={"user": request.user}).data,
                 "messages": MessageSerializer(
-                    messages, many=True, context={"request": request}
+                    messages, many=True, context={"user": request.user}
                 ).data,
             }
         )
@@ -133,10 +208,7 @@ class MessageCreateView(APIView):
     serializer_class = MessageSerializer
 
     def post(self, request, pk):
-        queryset = scope_to_user(Thread.objects.all(), request.user)
-        if request.user.role == Role.CLIENT:
-            queryset = queryset.filter(participants=request.user)
-        thread = queryset.filter(pk=pk).first()
+        thread = visible_threads(request.user).filter(pk=pk).first()
         if thread is None:
             raise Http404()
         if not can_message(request.user, thread.client):
@@ -148,12 +220,12 @@ class MessageCreateView(APIView):
             return Response({"status": "error", "detail": "The message is too long."}, status=400)
 
         attachment_ids = request.data.get("attachments") or []
-        documents_queryset = Document.objects.filter(pk__in=attachment_ids, client=thread.client)
+        attachable = Document.objects.filter(pk__in=attachment_ids, client=thread.client)
         if request.user.role == Role.CLIENT:
-            documents_queryset = documents_queryset.filter(
-                visibility=Document.Visibility.CLIENT
-            )
-        documents = list(documents_queryset)
+            # Clients only see the client-visible shelf; they cannot attach a
+            # staff-only document by guessing its id.
+            attachable = attachable.filter(visibility=Document.Visibility.CLIENT)
+        documents = list(attachable)
         if len(documents) != len(set(map(str, attachment_ids))):
             raise Http404()
 
@@ -172,7 +244,38 @@ class MessageCreateView(APIView):
             metadata={"attachments": len(documents)},
         )
         _notify_participants(thread, message)
-        return Response({"message": MessageSerializer(message).data}, status=201)
+        return Response(
+            {
+                "message": MessageSerializer(
+                    message, context={"user": request.user}
+                ).data
+            },
+            status=201,
+        )
+
+
+def _practice_contacts(client: Client):
+    """The active practice staff who should see this client's conversations.
+
+    Partners see every client; a manager or staff member sees the clients they
+    are assigned to or manage. This mirrors ``clients.tenancy.clients_for_user``
+    and is used only to seed thread participants.
+    """
+    from django.db.models import Q as ThreadQ
+
+    from accounts.models import Role, User
+    from clients.models import StaffAssignment
+
+    assigned = StaffAssignment.objects.filter(client=client).values("user_id")
+    managed = client.assigned_manager_id
+    return User.objects.filter(
+        is_active=True,
+        role__in=[Role.PARTNER, Role.MANAGER, Role.STAFF],
+    ).filter(
+        ThreadQ(role=Role.PARTNER)
+        | ThreadQ(pk__in=assigned)
+        | ThreadQ(pk=managed)
+    )
 
 
 def _notify_participants(thread: Thread, message: Message) -> None:

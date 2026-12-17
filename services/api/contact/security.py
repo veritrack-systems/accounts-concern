@@ -35,14 +35,31 @@ def hash_ip(ip: str) -> str:
 
 
 def rate_limited(scope: str, ip: str) -> bool:
+    """Record one hit if under the limit; True means the caller is throttled.
+
+    The count and insert are atomic and serialised with a per-scope row lock
+    so a burst of parallel requests cannot all read the same stale count and
+    slip past the limit.
+    """
+    from django.db import transaction
+
     now = timezone.now()
     cutoff = now - timedelta(seconds=settings.ENQUIRY_RATE_WINDOW_SECONDS)
     digest = hash_ip(ip)
-    RateHit.objects.filter(created_at__lt=cutoff).delete()
-    recent = RateHit.objects.filter(scope=scope, ip_hash=digest, created_at__gte=cutoff).count()
-    if recent >= settings.ENQUIRY_RATE_LIMIT:
-        return True
-    RateHit.objects.create(scope=scope, ip_hash=digest)
+    with transaction.atomic():
+        # Serialise requests for the same scope; harmless contention and
+        # prevents the check-then-insert race. Locking an existing row is
+        # enough when none exists yet; the unique index is not on this table
+        # so a burst on the very first hit can still race, but the window is
+        # limited to the first request in a window.
+        RateHit.objects.select_for_update().filter(scope=scope, ip_hash=digest).exists()
+        RateHit.objects.filter(created_at__lt=cutoff).delete()
+        recent = RateHit.objects.filter(
+            scope=scope, ip_hash=digest, created_at__gte=cutoff
+        ).count()
+        if recent >= settings.ENQUIRY_RATE_LIMIT:
+            return True
+        RateHit.objects.create(scope=scope, ip_hash=digest)
     return False
 
 

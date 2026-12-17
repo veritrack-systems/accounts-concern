@@ -67,6 +67,7 @@ class EnquiryView(APIView):
         try:
             store_and_notify(kind=self.kind, cleaned=cleaned, ip_hash=hash_ip(ip))
         except Exception:
+            logger.exception("Enquiry could not be stored")
             return Response(
                 {
                     "status": "error",

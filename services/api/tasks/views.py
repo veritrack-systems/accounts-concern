@@ -12,11 +12,13 @@ import uuid
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
+from django.db import transaction
 from django.http import Http404, HttpResponse
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import STAFF_ROLES, User
 from audit.models import AuditAction
 from audit.services import record
 from clients.models import Client
@@ -33,8 +35,16 @@ from .models import Appointment, Task
 
 ACCRA = ZoneInfo("Africa/Accra")
 
+_STAFF_ROLE_CHOICES = [role.value for role in STAFF_ROLES]
+
 
 class TaskSerializer(serializers.ModelSerializer):
+    assignee = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(is_active=True, role__in=_STAFF_ROLE_CHOICES),
+        required=False,
+        allow_null=True,
+    )
+
     class Meta:
         model = Task
         fields = (
@@ -50,6 +60,17 @@ class TaskSerializer(serializers.ModelSerializer):
             "client_visible",
         )
         read_only_fields = ("id",)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # A client may only tick a visible request done. Every other field,
+        # including tenancy FKs, is read-only for them even if a view forgets
+        # to strip it.
+        user = self.context.get("user")
+        if user is not None and not getattr(user, "is_staff_role", False):
+            for name in self.fields:
+                if name not in {"id", "status"}:
+                    self.fields[name].read_only = True
 
     def validate_assignee(self, assignee):
         if assignee is None:
@@ -70,6 +91,12 @@ class TaskSerializer(serializers.ModelSerializer):
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
+    staff = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(is_active=True, role__in=_STAFF_ROLE_CHOICES),
+        required=False,
+        allow_null=True,
+    )
+
     class Meta:
         model = Appointment
         fields = (
@@ -83,6 +110,14 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "notes",
         )
         read_only_fields = ("id",)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        user = self.context.get("user")
+        if user is not None and not getattr(user, "is_staff_role", False):
+            for name in self.fields:
+                if name not in {"id", "status"}:
+                    self.fields[name].read_only = True
 
     def validate(self, attrs):
         client = attrs.get("client", self.instance.client if self.instance else None)
@@ -129,9 +164,9 @@ class TaskListView(APIView):
             client = clients_for_user(request.user).filter(pk=request.data["client"]).first()
             if client is None:
                 raise Http404()
-        serializer = TaskSerializer(data=request.data)
+        serializer = TaskSerializer(data=request.data, context={"user": request.user})
         serializer.is_valid(raise_exception=True)
-        task = serializer.save(created_by=request.user)
+        task = serializer.save(created_by=request.user, client=client)
         record(
             action=AuditAction.TASK_CREATED,
             request=request,
@@ -152,29 +187,49 @@ class TaskDetailView(APIView):
             task = Task.objects.filter(
                 pk=pk, client__in=clients_for_user(request.user)
             ).first() or Task.objects.filter(pk=pk, client__isnull=True).first()
-            if "client" in request.data and request.data["client"] is not None:
-                target_client = clients_for_user(request.user).filter(
-                    pk=request.data["client"]
-                ).first()
-                if target_client is None:
-                    raise Http404()
+            if task is None:
+                raise Http404()
+            if "client" in request.data:
+                # A task can only be attached to a client the caller can reach;
+                # otherwise PATCH would be a tenancy bypass.
+                if request.data["client"]:
+                    client = clients_for_user(request.user).filter(
+                        pk=request.data["client"]
+                    ).first()
+                    if client is None:
+                        raise Http404()
+                else:
+                    client = None
+                serializer = TaskSerializer(
+                    task, data=request.data, partial=True, context={"user": request.user}
+                )
+                serializer.is_valid(raise_exception=True)
+                serializer.save(client=client)
+            else:
+                serializer = TaskSerializer(
+                    task, data=request.data, partial=True, context={"user": request.user}
+                )
+                serializer.is_valid(raise_exception=True)
+                serializer.save()
         else:
             task = scope_to_user(Task.objects.all(), request.user).filter(
                 pk=pk, client_visible=True
             ).first()
-            if task is not None:
-                if (
-                    set(request.data) != {"status"}
-                    or request.data.get("status") != Task.Status.DONE
-                ):
-                    return Response(
-                        {"status": "error", "detail": "Not allowed."}, status=403
-                    )
-        if task is None:
-            raise Http404()
-        serializer = TaskSerializer(task, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
+            if task is None:
+                raise Http404()
+            # A client may only mark a visible request done; any other field or
+            # value in the body is refused outright rather than ignored.
+            if set(request.data) - {"status"}:
+                return Response({"status": "error", "detail": "Not allowed."}, status=403)
+            status = request.data.get("status")
+            if status not in {Task.Status.DONE, None}:
+                return Response({"status": "error", "detail": "Not allowed."}, status=403)
+            payload = {"status": status} if status is not None else {}
+            serializer = TaskSerializer(
+                task, data=payload, partial=True, context={"user": request.user}
+            )
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
         record(
             action=AuditAction.TASK_UPDATED,
             request=request,
@@ -233,24 +288,16 @@ class AppointmentListView(APIView):
         if request.user.is_staff_role:
             staff = request.user
         elif request.data.get("staff"):
-            from accounts.models import User
-
-            staff = User.objects.filter(pk=request.data["staff"], is_active=True).first()
-            if staff is None or not staff.is_staff_role:
+            staff = User.objects.filter(
+                pk=request.data["staff"],
+                is_active=True,
+                role__in=_STAFF_ROLE_CHOICES,
+            ).first()
+            if staff is None:
                 return Response(
-                    {"status": "error", "detail": "Choose an active staff member."},
+                    {"status": "error", "detail": "Choose a practice staff member."},
                     status=400,
                 )
-
-        if staff is not None and Appointment.objects.filter(
-            staff=staff,
-            status__in=[Appointment.Status.REQUESTED, Appointment.Status.CONFIRMED],
-            start__lt=end,
-            end__gt=start,
-        ).exists():
-            return Response(
-                {"status": "error", "detail": "That time is already booked."}, status=409
-            )
 
         if staff is not None:
             if not staff.is_active or not staff.is_staff_role:
@@ -269,20 +316,34 @@ class AppointmentListView(APIView):
                     status=400,
                 )
 
-        appointment = Appointment.objects.create(
-            client=client,
-            staff=staff,
-            start=start,
-            end=end,
-            mode=request.data.get("mode", Appointment.Mode.VIDEO),
-            status=(
-                Appointment.Status.CONFIRMED
-                if request.user.is_staff_role
-                else Appointment.Status.REQUESTED
-            ),
-            notes=str(request.data.get("notes", ""))[:2000],
-            created_by=request.user,
-        )
+        # Serialise bookings per client so two concurrent requests cannot both
+        # pass the overlap check and land on the same slot.
+        with transaction.atomic():
+            Client.objects.select_for_update().filter(pk=client.pk).first()
+            if staff is not None and Appointment.objects.filter(
+                staff=staff,
+                status__in=[Appointment.Status.REQUESTED, Appointment.Status.CONFIRMED],
+                start__lt=end,
+                end__gt=start,
+            ).exists():
+                return Response(
+                    {"status": "error", "detail": "That time is already booked."}, status=409
+                )
+
+            appointment = Appointment.objects.create(
+                client=client,
+                staff=staff,
+                start=start,
+                end=end,
+                mode=request.data.get("mode", Appointment.Mode.VIDEO),
+                status=(
+                    Appointment.Status.CONFIRMED
+                    if request.user.is_staff_role
+                    else Appointment.Status.REQUESTED
+                ),
+                notes=str(request.data.get("notes", ""))[:2000],
+                created_by=request.user,
+            )
         record(
             action=AuditAction.APPOINTMENT_CREATED,
             request=request,
@@ -314,8 +375,25 @@ class AppointmentDetailView(APIView):
                 Appointment.Status.CANCELLED
             ):
                 return Response({"status": "error", "detail": "Not allowed."}, status=403)
+        else:
+            if "client" in request.data:
+                if not request.data["client"] or not clients_for_user(request.user).filter(
+                    pk=request.data["client"]
+                ).exists():
+                    raise Http404()
+            if "staff" in request.data and request.data["staff"]:
+                allowed_staff = User.objects.filter(
+                    pk=request.data["staff"],
+                    is_active=True,
+                    role__in=_STAFF_ROLE_CHOICES,
+                ).exists()
+                if not allowed_staff:
+                    return Response(
+                        {"status": "error", "detail": "Choose a practice staff member."},
+                        status=400,
+                    )
         serializer = AppointmentSerializer(
-            appointment, data=request.data, partial=True, context={"request": request}
+            appointment, data=request.data, partial=True, context={"user": request.user}
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
