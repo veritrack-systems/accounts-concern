@@ -25,7 +25,7 @@ def production_env(**overrides: str | None) -> dict[str, str]:
         "DATABASE_URL": "postgres://db.invalid/app",
         "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
         "BFF_SHARED_SECRET": "x" * 32,
-        "FIELD_ENCRYPTION_KEY": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "FIELD_ENCRYPTION_KEY": "rcXQhqDa0wCE7BLErSaBnMxGzjKc2Lp_yvdmtQg52zQ=",
         "R2_BUCKET": "private-documents",
         "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
         "R2_ACCESS_KEY_ID": "access-key-id",
@@ -34,6 +34,7 @@ def production_env(**overrides: str | None) -> dict[str, str]:
         "WEBAUTHN_ORIGINS": "https://portal.example.test",
         "ADMIN_URL": "manage-internal/",
         "PORTAL_BASE_URL": "https://portal.example.test",
+        "CSRF_TRUSTED_ORIGINS": "https://portal.example.test",
         "RESEND_API_KEY": "re_test_key",
         "RESEND_BASE_URL": "https://api.resend.test",
         "RESEND_TIMEOUT": "10",
@@ -98,6 +99,30 @@ def test_resend_api_key_is_not_echoed():
     with pytest.raises(RuntimeError, match="RESEND_BASE_URL") as raised:
         assert_production_settings(production_env(RESEND_BASE_URL="http://api.resend.test"))
     assert "re_test_key" not in str(raised.value)
+
+
+def test_production_rejects_the_all_zero_test_encryption_key():
+    """The all-zero key is published in the test settings and fixtures.
+
+    Production must not encrypt real TOTP secrets or identity numbers under it.
+    """
+    with pytest.raises(RuntimeError, match="(?i)FIELD_ENCRYPTION_KEY|test key|all-zero|published"):
+        assert_production_settings(
+            production_env(
+                FIELD_ENCRYPTION_KEY="AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+            )
+        )
+
+
+def test_production_rejects_a_short_bff_shared_secret():
+    with pytest.raises(RuntimeError, match="BFF_SHARED_SECRET"):
+        assert_production_settings(production_env(BFF_SHARED_SECRET="too-short"))
+    with pytest.raises(RuntimeError, match="BFF_SHARED_SECRET"):
+        assert_production_settings(production_env(BFF_SHARED_SECRET="x" * 31))
+
+
+def test_production_accepts_a_32_char_bff_shared_secret():
+    assert_production_settings(production_env(BFF_SHARED_SECRET="x" * 32))
 
 
 def test_backend_requires_an_api_key():
