@@ -28,7 +28,11 @@ ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
 # The portal's BFF forwards the browser's Origin, and Django's CSRF check
 # compares it against CSRF_TRUSTED_ORIGINS. Include the local site so sign-out
 # and other unsafe portal calls work in development without extra setup.
+# 3100 is the Playwright production server port; without it every write from
+# the e2e run fails the origin check while the read-only pages still pass.
 CSRF_TRUSTED_ORIGINS = CSRF_TRUSTED_ORIGINS or [  # noqa: F405
     "http://127.0.0.1:3000",
     "http://localhost:3000",
+    "http://127.0.0.1:3100",
+    "http://localhost:3100",
 ]

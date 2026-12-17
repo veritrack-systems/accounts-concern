@@ -55,3 +55,20 @@ def test_dev_settings_refuse_to_load_on_render(marker):
 def test_dev_settings_still_load_locally():
     result = _import_dev_settings()
     assert result.returncode == 0, result.stderr
+
+
+def test_development_trusts_the_portal_origin_on_every_local_port():
+    """The BFF forwards the browser Origin and Django's CSRF check compares it
+    against CSRF_TRUSTED_ORIGINS. The Playwright server runs on 3100, so without
+    that origin every write from the e2e run fails the check while the read-only
+    pages still pass — a failure that looks like a broken feature, not config.
+    """
+    from config.settings import dev
+
+    for origin in (
+        "http://127.0.0.1:3000",
+        "http://localhost:3000",
+        "http://127.0.0.1:3100",
+        "http://localhost:3100",
+    ):
+        assert origin in dev.CSRF_TRUSTED_ORIGINS, origin

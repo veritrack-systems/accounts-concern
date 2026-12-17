@@ -52,7 +52,7 @@ class AuditListView(APIView):
 
     def get(self, request):
         try:
-            requested_limit = int(request.query_params.get("limit", 100))
+            requested_limit = int(request.query_params.get("limit", 500))
             offset = max(int(request.query_params.get("offset", 0)), 0)
         except ValueError:
             return Response(
@@ -62,13 +62,13 @@ class AuditListView(APIView):
         limit = min(max(requested_limit, 1), 500)
         queryset = _filtered(request)
         total = queryset.count()
-        queryset = queryset[offset : offset + limit]
+        rows = queryset[offset : offset + limit]
         return Response(
             {
+                "actions": AuditAction.choices,
                 "total": total,
                 "limit": limit,
                 "offset": offset,
-                "actions": AuditAction.choices,
                 "events": [
                     {
                         "id": str(entry.pk),
@@ -81,7 +81,7 @@ class AuditListView(APIView):
                         "client": str(entry.client_id) if entry.client_id else None,
                         "metadata": entry.metadata,
                     }
-                    for entry in queryset
+                    for entry in rows
                 ],
             }
         )
@@ -221,10 +221,24 @@ class ClientDashboardView(APIView):
         threads = Thread.objects.filter(client__in=clients)
         if request.user.role == Role.CLIENT:
             threads = threads.filter(participants=request.user)
-        threads = threads.order_by("-updated_at")[:5]
-        unread = Message.objects.filter(
-            thread__in=threads, receipts__user=request.user
-        ).count()
+        threads = threads.order_by("-updated_at")
+        # Unread means: a message not sent by this user, with no receipt from
+        # them. The previous query selected messages that *have* a receipt from
+        # the caller, so it counted what they had already read and reported zero
+        # for a full inbox.
+        unread = (
+            Message.objects.filter(thread__in=threads)
+            .exclude(sender=request.user)
+            .exclude(receipts__user=request.user)
+            .count()
+        )
+
+        if request.user.role == Role.CLIENT:
+            document_counts = Document.objects.filter(
+                client__in=clients, visibility=Document.Visibility.CLIENT
+            )
+        else:
+            document_counts = Document.objects.filter(client__in=clients)
 
         return Response(
             {
@@ -232,10 +246,8 @@ class ClientDashboardView(APIView):
                 "counts": {
                     "open_requests": open_requests.count(),
                     "open_tasks": open_tasks.count(),
-                    "documents": Document.objects.filter(
-                        client__in=clients, visibility=Document.Visibility.CLIENT
-                    ).count(),
-                    "threads": Thread.objects.filter(client__in=clients).count(),
+                    "documents": document_counts.count(),
+                    "threads": threads.count(),
                     "upcoming_appointments": Appointment.objects.filter(
                         client__in=clients,
                         start__gte=now,
@@ -280,7 +292,7 @@ class ClientDashboardView(APIView):
                         "subject": item.subject,
                         "updated_at": item.updated_at,
                     }
-                    for item in threads
+                    for item in threads[:5]
                 ],
                 "appointments": [
                     {

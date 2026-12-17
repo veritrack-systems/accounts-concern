@@ -33,7 +33,7 @@ Out of scope: client ledgers, OAuth tokens (Phase 3), and accounting connectors.
 | Secrets in git | `.env` is ignored. `.env.example` has empty secrets and published Turnstile test keys. Gitleaks, npm audit, and pip-audit run in CI |
 | Firm identity copied into a template | `scripts/check-firm-literals.mjs` fails CI |
 | Sensitive data in the browser | The public form does not ask for TIN, Ghana Card, or a password. The login page does not post credentials |
-| Email failure | Production refuses to boot without a Resend API key and a verified from-address, so an unwired server cannot accept the form and then fail. If sending still throws, the enquiry row is kept and the API returns 502. Development prints the message to the console |
+| Email failure | Production refuses to boot without a Resend API key and a verified from-address, so an unwired server cannot accept the form and then fail. If the firm notification still throws, the enquiry row is kept, the visitor is not acknowledged, and the form still reports success so a retry cannot create a duplicate. Consultation acknowledgements repeat only the submitted date, mode and topic, with replies routed to the consultations inbox. Development prints both messages to the console |
 
 ## Residual risk
 
@@ -53,11 +53,12 @@ Go-live checks for both phases are in [docs/DEPLOYMENT.md](DEPLOYMENT.md).
 
 | Risk | Control |
 |---|---|
-| Stolen password | Argon2id, a 12-character minimum, and mandatory MFA for staff. TOTP secrets are Fernet-encrypted; recovery codes are stored only as Argon2 hashes. |
-| Password guessing | Five failures lock the account for 15 minutes. The lock and the unlock are audited. Login, reset and MFA endpoints are throttled. |
+| Stolen password | Argon2id, a 12-character minimum, and mandatory MFA for staff. TOTP secrets are Fernet-encrypted; recovery codes are 80-bit random values stored only as SHA-256 digests. |
+| Password guessing | Five failures lock the account for 15 minutes. The lock and the unlock are audited, and the lock is enforced for password, recovery-code and passkey login alike. Login, reset and MFA endpoints are throttled. |
+| Stolen session changing factors | Removing a passkey, regenerating recovery codes or disabling MFA requires the current password in the request body (step-up re-authentication). Staff accounts cannot drop their last second factor. Passkeys require user verification (PIN or biometric) at registration and authentication. |
 | Session fixation or theft | Server-side sessions, `cycle_key` on login, HttpOnly/Secure/SameSite=Lax cookies, CSRF on unsafe methods, and a 30-minute idle expiry. Logout flushes the session. |
-| Cross-tenant access | Every queryset is scoped to the caller's clients. Cross-tenant requests return 404. PostgreSQL row-level security on the client-owned tables backs this up; a restricted, NOBYPASSRLS role proves the policy. |
-| Broken BFF boundary | `/api/` requires `X-BFF-Secret` when configured. Production refuses to boot without it. The browser never sees the Django origin or the secret. |
+| Cross-tenant access | Every queryset is scoped to the caller's clients. Cross-tenant requests return 404. Staff may only manage client accounts that share at least one client with them. PostgreSQL row-level security on the client-owned tables backs this up; a restricted, NOBYPASSRLS role proves the policy. |
+| Broken BFF boundary | `/api/` requires `X-BFF-Secret` when configured. Production refuses to boot without it (minimum 32 characters), and direct browser POSTs without the header are rejected before any auth view runs. The browser never sees the Django origin or the secret. |
 | Public or leaked documents | Private bucket, SSE plus per-file AES-GCM envelope encryption with an environment key. Type and size checks (25 MB), a magic-number check, a malware-scan hook, and download tokens that expire within five minutes. Every view and download is audited. |
 | Sensitive email | Portal notifications carry a subject and a link only: no document contents, TINs, financial figures, or message bodies. |
 | Audit tampering | A PostgreSQL trigger rejects UPDATE and DELETE on the audit table. The actor is snapshotted so history survives a user deletion. |

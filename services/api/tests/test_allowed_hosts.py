@@ -27,6 +27,7 @@ def production_env(**overrides: str | None) -> dict[str, str]:
         "WEBAUTHN_ORIGINS": "https://portal.invalid",
         "ADMIN_URL": "manage-internal/",
         "PORTAL_BASE_URL": "https://portal.invalid",
+        "CSRF_TRUSTED_ORIGINS": "https://portal.invalid",
         "RESEND_API_KEY": "re_test_key",
         "DEFAULT_FROM_EMAIL": "website@example.com",
     }
@@ -111,7 +112,7 @@ def test_accepts_a_rotation_list_of_real_keys():
         production_env(
             FIELD_ENCRYPTION_KEY=(
                 "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
-                ",AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+                f",{generated_encryption_key()}"
             )
         )
     )

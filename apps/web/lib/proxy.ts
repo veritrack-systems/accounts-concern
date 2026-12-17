@@ -1,5 +1,6 @@
 export function clientIp(request: Request): string {
-  // Prefer the edge-set x-real-ip; otherwise trust only the final forwarded hop.
+  // Prefer the edge-set x-real-ip; otherwise trust only the last X-Forwarded-For
+  // hop, which the platform appends. Never trust a client-supplied first hop.
   const realIp = request.headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;
   const forwarded = request.headers.get("x-forwarded-for");

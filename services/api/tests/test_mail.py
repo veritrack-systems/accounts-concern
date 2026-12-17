@@ -35,6 +35,7 @@ def production_env(**overrides: str | None) -> dict[str, str]:
         "WEBAUTHN_ORIGINS": "https://portal.example.test",
         "ADMIN_URL": "manage-internal/",
         "PORTAL_BASE_URL": "https://portal.example.test",
+        "CSRF_TRUSTED_ORIGINS": "https://portal.example.test",
         "RESEND_API_KEY": "re_test_key",
         "RESEND_BASE_URL": "https://api.resend.test",
         "RESEND_TIMEOUT": "10",

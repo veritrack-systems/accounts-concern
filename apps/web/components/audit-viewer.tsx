@@ -16,7 +16,7 @@ type AuditEntry = {
   metadata?: Record<string, unknown>;
 };
 
-const ACTIONS = [
+const FALLBACK_ACTIONS = [
   "login.succeeded",
   "login.failed",
   "login.locked",
@@ -51,28 +51,48 @@ function toneFor(action: string): "danger" | "warn" | "success" | "info" | "neut
 
 export function AuditViewer() {
   const [events, setEvents] = useState<AuditEntry[]>([]);
+  const [actions, setActions] = useState<string[]>(FALLBACK_ACTIONS);
   const [action, setAction] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
+  function baseQuery(): URLSearchParams {
     const query = new URLSearchParams();
     if (action) query.set("action", action);
     if (from) query.set("from", from);
     if (to) query.set("to", to);
-    fetch(`/api/portal/audit/${query.toString() ? `?${query}` : ""}`, {
+    return query;
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const query = baseQuery();
+    query.set("limit", "500");
+    query.set("offset", "0");
+    fetch(`/api/portal/audit/?${query}`, {
       credentials: "same-origin",
     })
       .then(async (response) => {
         if (!response.ok) throw new PortalError(response.status, "The audit log could not be loaded.");
-        const data = (await response.json()) as { events: AuditEntry[] };
+        const data = (await response.json()) as {
+          events: AuditEntry[];
+          actions?: Array<string | [string, string]>;
+        };
         if (!cancelled) {
           setEvents(data.events);
+          setHasMore(data.events.length >= 500);
+          if (Array.isArray(data.actions) && data.actions.length > 0) {
+            const mapped = data.actions
+              .map((entry) => (Array.isArray(entry) ? entry[0] : entry))
+              .filter((value): value is string => typeof value === "string" && value.length > 0);
+            if (mapped.length > 0) setActions(mapped);
+          }
           setPage(0);
         }
       })
@@ -85,7 +105,30 @@ export function AuditViewer() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [action, from, to]);
+
+  async function loadMore() {
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const query = baseQuery();
+      query.set("limit", "500");
+      query.set("offset", String(events.length));
+      const response = await fetch(`/api/portal/audit/?${query}`, { credentials: "same-origin" });
+      if (!response.ok) throw new PortalError(response.status, "The audit log could not be loaded.");
+      const data = (await response.json()) as { events: AuditEntry[] };
+      const seen = new Set(events.map((entry) => entry.id));
+      const fresh = data.events.filter((entry) => !seen.has(entry.id));
+      setEvents((current) => [...current, ...fresh]);
+      // If the API ignores offset every row is a duplicate; stop rather than loop.
+      setHasMore(data.events.length >= 500 && fresh.length > 0);
+    } catch (err) {
+      setError(err instanceof PortalError ? err.detail : "The audit log could not be loaded.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   const pageCount = Math.max(1, Math.ceil(events.length / PAGE_SIZE));
   const visible = useMemo(
@@ -94,10 +137,7 @@ export function AuditViewer() {
   );
 
   const exportHref = `/api/portal/audit/export/${(() => {
-    const query = new URLSearchParams();
-    if (action) query.set("action", action);
-    if (from) query.set("from", from);
-    if (to) query.set("to", to);
+    const query = baseQuery();
     return query.toString() ? `?${query}` : "";
   })()}`;
 
@@ -115,7 +155,7 @@ export function AuditViewer() {
               onChange={(event) => setAction(event.target.value)}
             >
               <option value="">All actions</option>
-              {ACTIONS.map((item) => (
+              {actions.map((item) => (
                 <option key={item} value={item}>{item}</option>
               ))}
             </select>
@@ -191,6 +231,18 @@ export function AuditViewer() {
             </table>
           </div>
         )}
+        {hasMore ? (
+          <div className="border-t border-line px-5 py-3">
+            <button
+              type="button"
+              onClick={() => void loadMore()}
+              disabled={loadingMore}
+              className="rounded border border-line px-3 py-1.5 text-sm font-medium text-burgundy disabled:opacity-40"
+            >
+              {loadingMore ? "Loading…" : "Load more"}
+            </button>
+          </div>
+        ) : null}
         {pageCount > 1 ? (
           <div className="flex items-center justify-between border-t border-line px-5 py-3">
             <button

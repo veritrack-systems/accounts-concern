@@ -13,6 +13,14 @@ TURNSTILE_TEST_SECRET = "1x0000000000000000000000000000000AA"
 # ciphertext written under it is effectively public. Production must never use it.
 DEV_FALLBACK_ENCRYPTION_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 
+# The all-zero key published in config/settings/test.py and the test fixtures.
+# Production tests and fixtures must not encrypt real TOTP secrets under it.
+TEST_FALLBACK_ENCRYPTION_KEY = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+
+# The BFF secret is the only thing standing between the browser and the Django
+# API. A short or guessed value would make the boundary decorative.
+MIN_BFF_SHARED_SECRET_LENGTH = 32
+
 # A Django host entry: an optional leading dot for a wildcard subdomain, then
 # labels of letters, digits and hyphens. No scheme, port, path or whitespace.
 _LABEL = r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?"
@@ -79,6 +87,12 @@ def _assert_encryption_key(env: Mapping[str, str]) -> None:
                 "python -c \"import base64, os; "
                 'print(base64.urlsafe_b64encode(os.urandom(32)).decode())"'
             )
+        if part == TEST_FALLBACK_ENCRYPTION_KEY:
+            raise RuntimeError(
+                "FIELD_ENCRYPTION_KEY is the published all-zero test key. "
+                "Generate a real one with: python -c \"import base64, os; "
+                'print(base64.urlsafe_b64encode(os.urandom(32)).decode())"'
+            )
         try:
             decoded = base64.urlsafe_b64decode(part.encode())
         except (binascii.Error, ValueError) as error:
@@ -142,6 +156,26 @@ def _assert_portal_base_url(env: Mapping[str, str]) -> None:
         raise RuntimeError("PORTAL_BASE_URL must be the public origin, not localhost.")
 
 
+def _assert_csrf_trusted_origins(env: Mapping[str, str]) -> None:
+    """The BFF forwards the browser Origin; Django checks it on unsafe methods.
+
+    Unset, the service boots, sign-in reads work, and then every write fails
+    with HTTP 403. Fail boot with the missing variable instead.
+    """
+    raw = env.get("CSRF_TRUSTED_ORIGINS", "").strip()
+    if not raw:
+        raise RuntimeError(
+            "Set CSRF_TRUSTED_ORIGINS to the public site origin, for example "
+            "https://www.example.com. The portal BFF forwards the browser Origin "
+            "and Django rejects unsafe requests whose origin is not listed."
+        )
+    for origin in (part.strip() for part in raw.split(",")):
+        if not origin:
+            raise RuntimeError("CSRF_TRUSTED_ORIGINS has an empty entry.")
+        if not origin.startswith("https://"):
+            raise RuntimeError("CSRF_TRUSTED_ORIGINS entries must use https.")
+
+
 def assert_production_settings(env: Mapping[str, str]) -> None:
     secret_key = env.get("DJANGO_SECRET_KEY", "").strip()
     if len(secret_key) < 32:
@@ -157,10 +191,17 @@ def assert_production_settings(env: Mapping[str, str]) -> None:
     admin_url = env.get("ADMIN_URL", "manage-internal/").strip("/")
     if admin_url == "admin":
         raise RuntimeError("ADMIN_URL must not be the default admin path.")
-    if not env.get("BFF_SHARED_SECRET", "").strip():
+    bff_secret = env.get("BFF_SHARED_SECRET", "").strip()
+    if not bff_secret:
         raise RuntimeError("Set BFF_SHARED_SECRET in production.")
+    if len(bff_secret) < MIN_BFF_SHARED_SECRET_LENGTH:
+        raise RuntimeError(
+            f"BFF_SHARED_SECRET must be at least {MIN_BFF_SHARED_SECRET_LENGTH} "
+            "characters in production."
+        )
     _assert_encryption_key(env)
     _assert_storage(env)
     _assert_passkeys(env)
     _assert_portal_base_url(env)
+    _assert_csrf_trusted_origins(env)
     assert_production_email(env)

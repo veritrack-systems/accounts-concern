@@ -19,12 +19,39 @@ try {
 }
 
 const report = JSON.parse(raw);
+const vulnerabilities = report.vulnerabilities ?? {};
 const failures = [];
 
-for (const [name, vulnerability] of Object.entries(report.vulnerabilities ?? {})) {
+/**
+ * `via` entries are either advisory objects or the name of another package
+ * entry in `report.vulnerabilities`. Resolve names so a vulnerable dependency
+ * reached only through a string reference is not skipped. Advisories without
+ * a resolvable object still fail closed (they are high/critical by severity).
+ */
+function advisoriesFor(name, seen = new Set()) {
+  if (seen.has(name)) return [];
+  seen.add(name);
+  const vulnerability = vulnerabilities[name];
+  const entries = vulnerability?.via ?? [];
+  const advisories = [];
+  for (const entry of entries) {
+    if (entry && typeof entry === "object") {
+      advisories.push(entry);
+    } else if (typeof entry === "string" && vulnerabilities[entry]) {
+      advisories.push(...advisoriesFor(entry, seen));
+    }
+  }
+  return advisories;
+}
+
+for (const [name, vulnerability] of Object.entries(vulnerabilities)) {
   if (!["high", "critical"].includes(vulnerability.severity)) continue;
-  const advisories = (vulnerability.via ?? []).filter((item) => typeof item === "object");
-  if (advisories.length === 0) continue;
+  const advisories = advisoriesFor(name);
+  if (advisories.length === 0) {
+    // No advisory object anywhere on this chain: fail closed rather than skip.
+    failures.push({ name, advisories: [`unresolved advisory (severity ${vulnerability.severity})`] });
+    continue;
+  }
   const unexpected = advisories.filter((advisory) => {
     const id = String(advisory.url ?? "").split("/").pop();
     return !ALLOWED.has(id);
