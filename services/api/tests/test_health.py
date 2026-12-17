@@ -27,9 +27,9 @@ def test_admin_is_not_on_the_default_path():
 @pytest.mark.django_db
 def test_passwords_use_argon2id():
     user = get_user_model().objects.create_user(
-        "staffer",
         "staffer@example.com",
-        "correct-horse-battery",
+        name="staffer",
+        password="correct-horse-battery",
     )
     assert user.password.startswith("argon2")
     assert check_password("correct-horse-battery", user.password)
@@ -65,7 +65,7 @@ def test_production_settings_reject_placeholder_secrets():
             "DATABASE_URL": "postgres://db.invalid/app",
             "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
             "BFF_SHARED_SECRET": "x" * 32,
-            "FIELD_ENCRYPTION_KEY": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+            "FIELD_ENCRYPTION_KEY": "rcXQhqDa0wCE7BLErSaBnMxGzjKc2Lp_yvdmtQg52zQ=",
             "R2_BUCKET": "private-documents",
             "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
             "R2_ACCESS_KEY_ID": "access-key-id",
@@ -73,7 +73,8 @@ def test_production_settings_reject_placeholder_secrets():
             "WEBAUTHN_RP_ID": "portal.example.test",
             "WEBAUTHN_ORIGINS": "https://portal.example.test",
             "ADMIN_URL": "manage-internal/",
-        "PORTAL_BASE_URL": "https://portal.example.test",
+            "PORTAL_BASE_URL": "https://portal.example.test",
+            "CSRF_TRUSTED_ORIGINS": "https://portal.example.test",
             "RESEND_API_KEY": "re_test_key",
             "DEFAULT_FROM_EMAIL": "website@example.com",
         }

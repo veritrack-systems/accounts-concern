@@ -17,7 +17,7 @@ def production_env(**overrides: str | None) -> dict[str, str]:
         "DATABASE_URL": "postgres://db.invalid/app",
         "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
         "BFF_SHARED_SECRET": "x" * 32,
-        "FIELD_ENCRYPTION_KEY": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "FIELD_ENCRYPTION_KEY": "rcXQhqDa0wCE7BLErSaBnMxGzjKc2Lp_yvdmtQg52zQ=",
         "R2_BUCKET": "private-documents",
         "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
         "R2_ACCESS_KEY_ID": "access-key-id",
@@ -26,6 +26,7 @@ def production_env(**overrides: str | None) -> dict[str, str]:
         "WEBAUTHN_ORIGINS": "https://portal.example.test",
         "ADMIN_URL": "manage-internal/",
         "PORTAL_BASE_URL": "https://portal.example.test",
+        "CSRF_TRUSTED_ORIGINS": "https://portal.example.test",
         "RESEND_API_KEY": "re_test_key",
         "DEFAULT_FROM_EMAIL": "website@example.com",
     }
@@ -41,7 +42,7 @@ def production_env(**overrides: str | None) -> dict[str, str]:
     "hosts",
     [
         "accounts-concern.onrender.com",
-        "www.acconcern.com,accounts-concern.onrender.com",
+        "www.practice.invalid,accounts-concern.onrender.com",
         ".onrender.com",
         "localhost",
         "127.0.0.1",
@@ -56,14 +57,14 @@ def test_accepts_valid_hosts(hosts):
     ("hosts", "message"),
     [
         ("https://accounts-concern.onrender.com", "scheme"),
-        ("http://www.acconcern.com", "scheme"),
+        ("http://www.practice.invalid", "scheme"),
         ("accounts-concern.onrender.com/", "path"),
-        ("www.acconcern.com/portal", "path"),
+        ("www.practice.invalid/portal", "path"),
         ("accounts-concern.onrender.com:10000", "port"),
-        ("www.acconcern.com:443", "port"),
+        ("www.practice.invalid:443", "port"),
         ("accounts-concern.onrender.com,", "empty entry"),
-        (",www.acconcern.com", "empty entry"),
-        ("www.acconcern.com,,accounts-concern.onrender.com", "empty entry"),
+        (",www.practice.invalid", "empty entry"),
+        ("www.practice.invalid,,accounts-concern.onrender.com", "empty entry"),
         ("   ", "Set ALLOWED_HOSTS"),
         ("", "Set ALLOWED_HOSTS"),
         ("_bad_host.com", "not a valid hostname"),
@@ -110,7 +111,7 @@ def test_accepts_a_rotation_list_of_real_keys():
         production_env(
             FIELD_ENCRYPTION_KEY=(
                 "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
-                ",AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+                ",rcXQhqDa0wCE7BLErSaBnMxGzjKc2Lp_yvdmtQg52zQ="
             )
         )
     )
@@ -139,4 +140,4 @@ def test_rejects_a_portal_base_url_that_would_break_email_links(value, message):
 
 
 def test_accepts_a_public_https_portal_base_url():
-    assert_production_settings(production_env(PORTAL_BASE_URL="https://www.acconcern.com"))
+    assert_production_settings(production_env(PORTAL_BASE_URL="https://www.practice.invalid"))

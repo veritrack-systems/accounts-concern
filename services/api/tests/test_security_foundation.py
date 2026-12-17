@@ -34,6 +34,24 @@ def test_health_is_open_without_the_bff_header(settings):
     assert DjangoClient().get("/health/").status_code == 200
 
 
+@pytest.mark.django_db
+def test_login_post_without_the_bff_header_is_refused(settings):
+    """A browser POST straight to the Django auth endpoint has no secret.
+
+    The login views are CSRF-exempt (the BFF calls them server-to-server), so
+    the BFF header is the boundary that stops a cross-site browser POST from
+    reaching them when it is configured — as it is in production.
+    """
+    settings.BFF_SHARED_SECRET = "shared-secret"
+    response = DjangoClient().post(
+        "/api/auth/login/",
+        {"email": "someone@example.com", "password": "whatever"},
+        content_type="application/json",
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"]
+
+
 # --- envelope encryption ----------------------------------------------------------
 
 
