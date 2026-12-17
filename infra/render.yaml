@@ -2,6 +2,10 @@
 # Postgres is Neon. Set DATABASE_URL to the pooled Neon string and
 # DIRECT_DATABASE_URL to the direct string. Do not switch plan to a paid
 # value without approval. This file does not create a database.
+#
+# `migrate` runs in buildCommand with DATABASE_URL pointed at
+# DIRECT_DATABASE_URL: Neon's pooler is PgBouncer in transaction mode, which
+# cannot serve Django's migration advisory lock.
 services:
   - type: web
     name: accounts-concern-api
@@ -9,7 +13,9 @@ services:
     plan: free
     rootDir: services/api
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput && DATABASE_URL="${DIRECT_DATABASE_URL:-$DATABASE_URL}" python manage.py migrate
-    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    # --timeout 60 keeps a slow cold Neon wake-up from being killed by the
+    # default 30s worker timeout; --access-logfile - sends access logs to stdout.
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers ${WEB_CONCURRENCY:-2} --timeout 60 --access-logfile -
     healthCheckPath: /health/
     envVars:
       - key: PYTHON_VERSION
@@ -26,6 +32,8 @@ services:
         sync: false
       - key: ALLOWED_HOSTS
         sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
       - key: TURNSTILE_SECRET_KEY
         sync: false
       - key: BFF_SHARED_SECRET
@@ -38,9 +46,14 @@ services:
         value: "10"
       - key: ADMIN_URL
         value: manage-internal/
+      # Optional: comma-separated IP allowlist for the Django admin. Leave empty
+      # unless the office has stable egress addresses.
+      # - key: ADMIN_ALLOWED_IPS
+      #   sync: false
       # Phase 2 portal. Set these on the service; the API refuses to boot in
       # production without FIELD_ENCRYPTION_KEY, BFF_SHARED_SECRET, the R2
-      # values and the WebAuthn relying party.
+      # values and the WebAuthn relying party. RESEND_BASE_URL is optional and
+      # defaults to https://api.resend.com.
       - key: PORTAL_BASE_URL
         sync: false
       - key: FIELD_ENCRYPTION_KEY
