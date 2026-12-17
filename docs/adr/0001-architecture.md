@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted for the Phase 1 skeleton.
+Accepted for the Phase 1 skeleton. Phase 2 (the secure client portal) is now implemented in the tree: identity with logins, MFA (TOTP and passkeys), recovery codes, lockout and server-side sessions in `accounts/`; tenant-scoped clients with PostgreSQL row-level security in `clients/`; encrypted R2 documents in `documents/`; messaging, tasks and an append-only audit log. Accounting connectors remain interfaces that raise `NotImplementedError`, and there is still no Sentry SDK, job runner, or AI client. Deployment guidance in `docs/DEPLOYMENT.md` reflects the current state.
 
 ## Context
 

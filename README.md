@@ -58,7 +58,7 @@ services/api/.venv/bin/python services/api/manage.py runserver
 - Contact: `POST /api/contact/`
 - Consultation request: `POST /api/bookings/`
 
-In development the notification email is printed in the API process, addressed to the email in `firm.ts`. The contact and booking forms include a honeypot and Cloudflare Turnstile. The values in `.env.example` are Cloudflare's published test keys, which always pass. Replace them before a real deployment. Production API settings refuse the test secret.
+In development the notification emails are printed in the API process. Contact enquiries go to the email in `firm.ts`; consultation requests go to the consultations inbox and the visitor also receives a short acknowledgement. The contact and booking forms include a honeypot and Cloudflare Turnstile. The values in `.env.example` are Cloudflare's published test keys, which always pass. Replace them before a real deployment. Production API settings refuse the test secret.
 
 Submissions are limited to five an hour for each form, per client IP. Outside local development, set `BFF_SHARED_SECRET` on both processes so Django trusts the IP forwarded by the Next.js server.
 
@@ -88,9 +88,9 @@ The public site uses the canonical origin in `apps/web/config/firm.ts`. If Verce
 
 The phase-by-phase procedure is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): firm website, client portal, accounting connectors, year-end tools, and AI features. It includes the Vercel, Render, and Neon steps, the other services each phase needs, environment variables, go-live checks, smoke tests, rollback, and a cost table. Do not create a host or buy a plan until Stephen approves it. The guide does not provision anything.
 
-- **Portal:** `/portal/login` is the sign-in. Accounts are invite-only, staff need a second factor, and documents stay in private encrypted storage. The browser talks only to the Next.js BFF at `/api/portal/*`.
+- **Portal:** `/portal/login` is the sign-in. Accounts are invite-only, staff need a second factor, and documents stay in private encrypted storage. The browser talks only to the Next.js BFF at `/api/portal/*`. Changing a second factor requires a step-up password confirmation.
 - **Web:** Vercel project root `apps/web`, with "include source files outside of the root directory" enabled so `packages/brand` resolves. Hobby is non-commercial; plan on Pro before a commercial launch. The strict content security policy is set per request in `apps/web/middleware.ts` (nonce, no `unsafe-inline` scripts, `frame-ancestors 'none'`). Other security headers are also declared in `next.config.ts` and `infra/vercel.json`.
-- **API:** `infra/render.yaml` is the Render web service only, on the free plan until a paid change is approved. It does not create a database.
+- **API:** `infra/render.yaml` is the Render web service only, on the free plan until a paid change is approved. It does not create a database. Set `CSRF_TRUSTED_ORIGINS` to the exact public site origin(s) as well as the API origin; `BFF_SHARED_SECRET` must be at least 32 characters and match on both hosts, and `FIELD_ENCRYPTION_KEY` must be a real random key (production rejects the dev fallback and all-zero test key). `apps/web/config/firm.ts` is resolved from the checkout path; set `FIRM_CONFIG_PATH` if the API image does not include the rest of the monorepo.
 - **Postgres:** Neon. `DATABASE_URL` on Render is the pooled connection string (`sslmode=require`), set by hand. Migrations on deploy use the direct string. See the deployment guide.
 
 Production settings are listed in [the web template](apps/web/.env.example) and [the API template](services/api/.env.example). The root `.env.example` is for local development and lists future settings in comments. Run the [Phase 1 smoke test](docs/DEPLOYMENT.md#post-deployment-smoke-test) after deploying.

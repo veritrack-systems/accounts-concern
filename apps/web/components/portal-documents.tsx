@@ -40,10 +40,14 @@ const CATEGORY_LABEL: Record<string, string> = Object.fromEntries(
 
 export function PortalDocuments({
   userClients,
-  canUpload,
+  uploadClients,
+  canVersion = false,
 }: {
   userClients: Array<{ id: string; display_name: string }>;
-  canUpload: boolean;
+  /** Client ids this person may upload to. Empty means read-only. */
+  uploadClients: string[];
+  /** Only staff may upload new versions of an existing document. */
+  canVersion?: boolean;
 }) {
   const [clients, setClients] = useState<PortalClient[]>([]);
   const [clientId, setClientId] = useState(userClients[0]?.id ?? "");
@@ -57,6 +61,7 @@ export function PortalDocuments({
   const [uploadCategory, setUploadCategory] = useState("general");
   const [selected, setSelected] = useState<PortalDocumentDetail | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     listClients()
@@ -82,6 +87,18 @@ export function PortalDocuments({
   useEffect(() => {
     void refresh(clientId);
   }, [clientId, refresh]);
+
+  const canUpload = uploadClients.includes(clientId);
+
+  useEffect(() => {
+    if (!selected) return;
+    closeRef.current?.focus();
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setSelected(null);
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [selected]);
 
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -260,11 +277,13 @@ export function PortalDocuments({
         </Panel>
       ) : null}
 
-      <Panel>
+      <Panel className="flex min-w-0 flex-col overflow-hidden">
         <PanelHeader
           title="Documents"
           description={`${filtered.length} file${filtered.length === 1 ? "" : "s"}`}
         />
+        {/* A list, not a table: on a phone the columns would need horizontal
+            scroll, and a document list reads better as rows at any width. */}
         {filtered.length === 0 ? (
           <div className="p-5">
             <EmptyState
@@ -277,62 +296,57 @@ export function PortalDocuments({
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
-                <tr>
-                  <th className="px-5 py-3 font-semibold">File</th>
-                  <th className="px-3 py-3 font-semibold">Category</th>
-                  <th className="px-3 py-3 font-semibold">Size</th>
-                  <th className="px-3 py-3 font-semibold">Uploaded</th>
-                  <th className="px-5 py-3 text-right font-semibold">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((item) => (
-                  <tr key={item.id} className="border-b border-line last:border-0 hover:bg-parchment/50">
-                    <td className="px-5 py-3">
-                      <button
-                        type="button"
-                        onClick={() => onView(item.id)}
-                        className="max-w-xs truncate text-left font-medium text-midnight hover:text-burgundy"
-                        title={item.filename}
-                      >
-                        {item.filename}
-                      </button>
-                      {item.version > 1 ? <span className="ml-2 text-xs text-muted">v{item.version}</span> : null}
-                    </td>
-                    <td className="px-3 py-3">
+          <ul className="divide-y divide-line">
+            {filtered.map((item) => (
+              <li key={item.id} className="px-5 py-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => onView(item.id)}
+                      className="block max-w-full truncate text-left font-medium text-midnight hover:text-burgundy"
+                      title={item.filename}
+                    >
+                      {item.filename}
+                    </button>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                       <Badge>{CATEGORY_LABEL[item.category] ?? item.category}</Badge>
-                    </td>
-                    <td className="px-3 py-3 text-muted">{formatBytes(item.size)}</td>
-                    <td className="px-3 py-3 text-muted">{formatDateTime(item.created_at)}</td>
-                    <td className="px-5 py-3">
-                      <div className="flex justify-end gap-3">
-                        <button
-                          type="button"
-                          onClick={() => onDownload(item.id)}
-                          className="text-sm font-semibold text-burgundy hover:underline"
-                        >
-                          Download
-                        </button>
-                        {canUpload ? (
-                          <label className="cursor-pointer text-sm font-medium text-muted hover:text-burgundy">
-                            New version
-                            <input
-                              type="file"
-                              className="sr-only"
-                              onChange={(event) => onNewVersion(item.id, event.target.files)}
-                            />
-                          </label>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      <span>{formatBytes(item.size)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{formatDateTime(item.created_at)}</span>
+                      {item.version > 1 ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>v{item.version}</span>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => onDownload(item.id)}
+                      className="text-sm font-semibold text-burgundy hover:underline"
+                    >
+                      Download
+                    </button>
+                    {canUpload && canVersion ? (
+                      <label className="cursor-pointer text-sm font-medium text-muted hover:text-burgundy">
+                        <span className="hidden sm:inline">New version</span>
+                        <span className="sm:hidden" aria-hidden="true">+</span>
+                        <input
+                          type="file"
+                          className="sr-only"
+                          aria-label={`Upload a new version of ${item.filename}`}
+                          onChange={(event) => onNewVersion(item.id, event.target.files)}
+                        />
+                      </label>
+                    ) : null}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </Panel>
 
@@ -351,6 +365,7 @@ export function PortalDocuments({
             <div className="flex items-start justify-between gap-4">
               <h2 className="break-all font-serif text-xl text-burgundy-deep">{selected.filename}</h2>
               <button
+                ref={closeRef}
                 type="button"
                 onClick={() => setSelected(null)}
                 className="text-sm font-semibold text-muted hover:text-burgundy"

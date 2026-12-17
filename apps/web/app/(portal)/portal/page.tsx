@@ -4,6 +4,7 @@ import { PortalShell } from "@/components/portal-shell";
 import { PortalOverview } from "@/components/portal-overview";
 import { PortalPageHeader } from "@/components/portal-ui";
 import { currentUser } from "@/lib/portal-session";
+import { unreadMessageCount } from "@/lib/portal-server";
 
 export const metadata: Metadata = { title: "Overview", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -20,9 +21,10 @@ export default async function PortalHome() {
   const user = await currentUser();
   if (!user) redirect("/portal/login");
   const isStaff = user.role !== "client";
+  const unread = await unreadMessageCount();
 
   return (
-    <PortalShell user={user}>
+    <PortalShell user={user} badges={unread ? { "/portal/messages": unread } : {}}>
       <PortalPageHeader
         eyebrow={isStaff ? "Practice workspace" : "Your account"}
         title={welcome(user.name || user.email)}
