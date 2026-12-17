@@ -56,7 +56,7 @@ def registration_options(user: User) -> tuple[str, str]:
         exclude_credentials=existing,
         authenticator_selection=AuthenticatorSelectionCriteria(
             resident_key=ResidentKeyRequirement.PREFERRED,
-            user_verification=UserVerificationRequirement.PREFERRED,
+            user_verification=UserVerificationRequirement.REQUIRED,
         ),
         timeout=60_000,
     )
@@ -70,7 +70,10 @@ def verification_from_registration(credential: dict[str, Any], expected_challeng
             expected_challenge=base64url_to_bytes(expected_challenge),
             expected_rp_id=_rp_id(),
             expected_origin=_origins(),
-            require_user_verification=False,
+            # A passkey is a possession factor; requiring user verification
+            # (PIN or biometric) stops a borrowed unlocked device from signing
+            # in, and matches the "required" option the browser was sent.
+            require_user_verification=True,
         )
     except Exception as error:  # py_webauthn raises several exception types
         raise PasskeyError("The passkey could not be verified.") from error
@@ -87,7 +90,7 @@ def authentication_options(user: User | None) -> tuple[str, str]:
     options = generate_authentication_options(
         rp_id=_rp_id(),
         allow_credentials=allow,
-        user_verification=UserVerificationRequirement.PREFERRED,
+        user_verification=UserVerificationRequirement.REQUIRED,
         timeout=60_000,
     )
     return options_to_json(options), bytes_to_base64url(options.challenge)
@@ -104,7 +107,7 @@ def verify_authentication(
             expected_origin=_origins(),
             credential_public_key=bytes(passkey.public_key),
             credential_current_sign_count=passkey.sign_count,
-            require_user_verification=False,
+            require_user_verification=True,
         )
     except Exception as error:  # several py_webauthn exception types
         raise PasskeyError("The passkey could not be verified.") from error

@@ -81,7 +81,7 @@ def authenticate_and_login(request, *, email: str, password: str) -> tuple[User,
     # ``login_without_password``. A password-only staff request therefore never
     # leaves an authenticated session behind nothing but a pending challenge.
     if _needs_mfa(user):
-        if not (user.totp_confirmed or user.passkeys.exists()):
+        if not user.has_mfa:
             # A correct password, but no factor yet. Hand back a bootstrap
             # session that reaches the enrolment endpoints and nothing else.
             # Without it a new invitee can never enrol: the enrolment views
@@ -163,13 +163,31 @@ def logout(request) -> None:
 
 
 def can_use_portal(user: User) -> bool:
-    if not user.is_authenticated or not user.is_active:
+    """The single definition of a usable portal session.
+
+    ``clients.tenancy.PortalPermission`` delegates to this, so the rule that
+    gate and the rule this function states cannot drift. A CLIENT account that
+    has not proven its address is refused here; enrolling a second factor does
+    not stand in for that proof.
+    """
+    if not getattr(user, "is_authenticated", False) or not user.is_active:
         return False
     if user.is_staff_role and not user.has_mfa:
         return False
     if user.role == Role.CLIENT and not user.is_email_verified:
         return False
     return True
+
+
+def portal_block_reason(user: User) -> str | None:
+    """Why ``can_use_portal`` says no, as a status the sign-in UI understands."""
+    if not user.is_active:
+        return "inactive"
+    if user.is_staff_role and not user.has_mfa:
+        return "enrolment_required"
+    if user.role == Role.CLIENT and not user.is_email_verified:
+        return "email_unverified"
+    return None
 
 
 def client_scope_for(user: User) -> list[str]:
@@ -183,5 +201,6 @@ __all__ = [
     "login_without_password",
     "logout",
     "can_use_portal",
+    "portal_block_reason",
     "client_scope_for",
 ]
