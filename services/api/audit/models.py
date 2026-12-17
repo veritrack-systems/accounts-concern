@@ -54,6 +54,7 @@ class AuditAction(models.TextChoices):
     DOCUMENT_DELETED = "document.deleted", "Document deleted"
     DOCUMENT_REQUESTED = "document.requested", "Document requested"
     DOCUMENT_REQUEST_FULFILLED = "document.request_fulfilled", "Document request fulfilled"
+    CLIENT_REQUEST_UPDATED = "client_request.updated", "Client request updated"
     MESSAGE_SENT = "message.sent", "Message sent"
     THREAD_CREATED = "thread.created", "Thread created"
     THREAD_READ = "thread.read", "Thread read"

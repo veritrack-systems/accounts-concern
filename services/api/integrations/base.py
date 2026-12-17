@@ -20,7 +20,15 @@ PROVIDER_HOSTS: dict[str, tuple[str, ...]] = {
 
 
 def assert_allowed_host(url: str, provider: str) -> str:
-    host = urlparse(url).hostname
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or parsed.username or parsed.password:
+        raise ConnectorError(f"URL must use HTTPS for {provider}.")
+    try:
+        if parsed.port not in (None, 443):
+            raise ConnectorError(f"Port is not allow-listed for {provider}.")
+    except ValueError as exc:
+        raise ConnectorError(f"Port is not valid for {provider}.") from exc
+    host = parsed.hostname
     allowed = PROVIDER_HOSTS.get(provider, ())
     if host not in allowed:
         raise ConnectorError(f"Host is not allow-listed for {provider}.")

@@ -11,6 +11,7 @@ from messaging.models import Message, ReadReceipt, Thread
 def test_threads_are_tenant_scoped(api_client, client_user, client_a, client_b, membership_a, membership_b):
     Thread.objects.create(client=client_b, subject="Other client")
     mine = Thread.objects.create(client=client_a, subject="Mine")
+    mine.participants.add(client_user)
     api_client.force_login(client_user)
     response = api_client.get("/api/threads/")
     ids = {item["id"] for item in response.json()["threads"]}
