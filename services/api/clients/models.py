@@ -42,6 +42,9 @@ class Client(models.Model):
 
     class Meta:
         ordering = ["display_name"]
+        indexes = [
+            models.Index(fields=["assigned_manager"], name="clients_client_manager_idx")
+        ]
 
     def __str__(self):
         return self.display_name
