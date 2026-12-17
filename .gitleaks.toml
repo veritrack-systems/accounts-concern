@@ -17,3 +17,13 @@ regexes = [
   # Fixed, non-secret Fernet key used by test and development settings only.
   '''MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=''',
 ]
+
+[[allowlists]]
+description = "Historical generated encryption key used only by API tests"
+condition = "AND"
+paths = [
+  '''services/api/tests/test_(allowed_hosts|database|health|mail|checks_keys)\.py$''',
+]
+regexes = [
+  '''^rcXQhqDa0wCE7BLErSaBnMxGzjKc2Lp_yvdmtQg52zQ=$''',
+]

@@ -5,13 +5,10 @@ with HTTP 400, which looks like a healthy deploy. These tests pin the forms
 that Django rejects at request time to a build-time failure instead.
 """
 
-import base64
-
 import pytest
 
 from config.checks import assert_production_settings
-
-TEST_ENCRYPTION_KEY = base64.urlsafe_b64encode(bytes([1]) * 32).decode()
+from tests.conftest import generated_encryption_key
 
 
 def production_env(**overrides: str | None) -> dict[str, str]:
@@ -21,7 +18,7 @@ def production_env(**overrides: str | None) -> dict[str, str]:
         "DATABASE_URL": "postgres://db.invalid/app",
         "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
         "BFF_SHARED_SECRET": "x" * 32,
-        "FIELD_ENCRYPTION_KEY": TEST_ENCRYPTION_KEY,
+        "FIELD_ENCRYPTION_KEY": generated_encryption_key(),
         "R2_BUCKET": "private-documents",
         "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
         "R2_ACCESS_KEY_ID": "access-key-id",

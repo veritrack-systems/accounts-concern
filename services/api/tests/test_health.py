@@ -5,6 +5,7 @@ from django.test import Client
 from django.urls import reverse
 
 from config.checks import TURNSTILE_TEST_SECRET, assert_production_settings
+from tests.conftest import generated_encryption_key
 
 
 @pytest.mark.django_db
@@ -65,7 +66,7 @@ def test_production_settings_reject_placeholder_secrets():
             "DATABASE_URL": "postgres://db.invalid/app",
             "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
             "BFF_SHARED_SECRET": "x" * 32,
-            "FIELD_ENCRYPTION_KEY": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+            "FIELD_ENCRYPTION_KEY": generated_encryption_key(),
             "R2_BUCKET": "private-documents",
             "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
             "R2_ACCESS_KEY_ID": "access-key-id",
