@@ -12,14 +12,15 @@ type TurnstileWidgetProps = {
 
 export function TurnstileWidget({ nonce, onToken, resetKey }: TurnstileWidgetProps) {
   const [ready, setReady] = useState(false);
+  const siteKey = turnstileSiteKey();
 
   useEffect(() => {
-    if (!ready || !window.turnstile) return;
+    if (!siteKey || !ready || !window.turnstile) return;
     const container = document.getElementById("turnstile-widget");
     if (!container) return;
     container.replaceChildren();
     const widgetId = window.turnstile.render("#turnstile-widget", {
-      sitekey: turnstileSiteKey(),
+      sitekey: siteKey,
       callback: (token: string) => onToken(token),
       "expired-callback": () => onToken(""),
       "error-callback": () => onToken(""),
@@ -27,7 +28,20 @@ export function TurnstileWidget({ nonce, onToken, resetKey }: TurnstileWidgetPro
     return () => {
       window.turnstile?.remove(widgetId);
     };
-  }, [onToken, ready, resetKey]);
+  }, [onToken, ready, resetKey, siteKey]);
+
+  if (!siteKey) {
+    return (
+      <div>
+        <p id="turnstile-label" className="text-sm font-semibold text-midnight">
+          Security check
+        </p>
+        <p role="alert" className="mt-2 text-sm text-clay">
+          Security check unavailable. Please try again later or contact the practice.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div>

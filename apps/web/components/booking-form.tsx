@@ -79,7 +79,8 @@ export function BookingForm({ nonce, minDate, maxDate, initialTopic = "" }: { no
           Request received
         </h2>
         <p className="mt-3 text-base leading-relaxed text-muted">
-          Thank you. This is a request, not a confirmed appointment. We will write to you to agree a time.
+          Thank you. A confirmation email is on its way. This is a request, not a confirmed
+          appointment. We will write to you to agree a time.
         </p>
       </div>
     );

@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildContentSecurityPolicy, SECURITY_HEADERS, shouldUpgradeInsecureRequests } from "@/lib/security";
+import { TURNSTILE_TEST_SITE_KEY, turnstileSiteKey } from "@/lib/turnstile";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("content security policy", () => {
   it("is nonce based and has no unsafe inline scripts in production", () => {
@@ -43,5 +46,19 @@ describe("security headers", () => {
     expect(headers["X-Frame-Options"]).toBe("DENY");
     expect(headers["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
     expect(headers["Permissions-Policy"]).toContain("camera=()");
+  });
+});
+
+
+describe("turnstile site key", () => {
+  it("uses the configured key when present", () => {
+    vi.stubEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", "real-key");
+    expect(turnstileSiteKey()).toBe("real-key");
+  });
+
+  it("falls back to the published test key when unset", () => {
+    vi.stubEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", "");
+    vi.stubEnv("NODE_ENV", "development");
+    expect(turnstileSiteKey()).toBe(TURNSTILE_TEST_SITE_KEY);
   });
 });
