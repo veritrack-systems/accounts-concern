@@ -3,19 +3,31 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   PortalError,
+  changePassword,
+  disableMfa,
   enrolTotpConfirm,
   enrolTotpStart,
   listPasskeys,
   registerPasskey,
   removePasskey,
   regenerateRecoveryCodes,
+  resendVerification,
 } from "@/lib/portal-api";
 import { Alert, Badge, Panel, PanelHeader, formatDateTime } from "@/components/portal-ui";
 import { Button } from "@/components/ui/button";
+import { TextField } from "@/components/ui/field";
 
 type PasskeyRecord = { id: string; label: string; created_at: string };
 
-export function PortalSecurity({ role, hasMfa }: { role: string; hasMfa: boolean }) {
+export function PortalSecurity({
+  role,
+  hasMfa,
+  isEmailVerified = true,
+}: {
+  role: string;
+  hasMfa: boolean;
+  isEmailVerified?: boolean;
+}) {
   const [passkeys, setPasskeys] = useState<PasskeyRecord[]>([]);
   const [secret, setSecret] = useState<string | null>(null);
   const [otpauth, setOtpauth] = useState<string | null>(null);
@@ -24,7 +36,58 @@ export function PortalSecurity({ role, hasMfa }: { role: string; hasMfa: boolean
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [sensitiveAction, setSensitiveAction] = useState<
+    { kind: "regenerate" } | { kind: "remove-passkey"; id: string } | { kind: "disable" } | null
+  >(null);
+  const [confirmPassword, setConfirmPassword] = useState("");
   const isStaff = role !== "client";
+  const safeOtpauth = otpauth && otpauth.startsWith("otpauth://") ? otpauth : null;
+
+  function beginSensitive(action: { kind: "regenerate" } | { kind: "remove-passkey"; id: string } | { kind: "disable" }) {
+    setError(null);
+    setMessage(null);
+    setConfirmPassword("");
+    setSensitiveAction(action);
+  }
+
+  async function runSensitive(event: React.FormEvent) {
+    event.preventDefault();
+    if (!sensitiveAction) return;
+    if (!confirmPassword) {
+      setError("Enter your password to continue.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      if (sensitiveAction.kind === "regenerate") {
+        const data = await regenerateRecoveryCodes(confirmPassword);
+        setCodes(data.recovery_codes);
+        setMessage("New recovery codes generated. The old ones no longer work.");
+      } else if (sensitiveAction.kind === "remove-passkey") {
+        await removePasskey(sensitiveAction.id, confirmPassword);
+        setMessage("Passkey removed.");
+        await loadPasskeys();
+      } else {
+        await disableMfa(confirmPassword);
+        setMessage("Authenticator removed.");
+        await loadPasskeys();
+      }
+      setSensitiveAction(null);
+      setConfirmPassword("");
+    } catch (err) {
+      setError(
+        err instanceof PortalError
+          ? err.fields.password ?? err.detail
+          : "That action could not be completed.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const loadPasskeys = useCallback(async () => {
     try {
@@ -85,28 +148,38 @@ export function PortalSecurity({ role, hasMfa }: { role: string; hasMfa: boolean
     }
   }
 
-  async function dropPasskey(id: string) {
+
+  async function onChangePassword(event: React.FormEvent) {
+    event.preventDefault();
     setBusy(true);
     setError(null);
+    setMessage(null);
+    setFieldErrors({});
     try {
-      await removePasskey(id);
-      await loadPasskeys();
+      await changePassword(currentPassword, newPassword);
+      setCurrentPassword("");
+      setNewPassword("");
+      setMessage("Password changed. Other sessions for this account have ended.");
     } catch (err) {
-      setError(err instanceof PortalError ? err.detail : "Could not remove the passkey.");
+      if (err instanceof PortalError) {
+        setFieldErrors(err.fields);
+        setError(Object.keys(err.fields).length ? null : err.detail);
+      } else {
+        setError("The password could not be changed.");
+      }
     } finally {
       setBusy(false);
     }
   }
 
-  async function regenerate() {
+  async function onResendVerification() {
     setBusy(true);
     setError(null);
     try {
-      const data = await regenerateRecoveryCodes();
-      setCodes(data.recovery_codes);
-      setMessage("New recovery codes generated. The old ones no longer work.");
+      await resendVerification();
+      setMessage("A new confirmation link is on its way. Check your inbox.");
     } catch (err) {
-      setError(err instanceof PortalError ? err.detail : "Could not regenerate codes.");
+      setError(err instanceof PortalError ? err.detail : "Could not send the link.");
     } finally {
       setBusy(false);
     }
@@ -116,6 +189,48 @@ export function PortalSecurity({ role, hasMfa }: { role: string; hasMfa: boolean
     <div className="space-y-6">
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert>{error}</Alert> : null}
+
+      {sensitiveAction ? (
+        <Panel className="p-5">
+          <PanelHeader
+            title={
+              sensitiveAction.kind === "regenerate"
+                ? "Confirm it is you"
+                : sensitiveAction.kind === "disable"
+                  ? "Disable authenticator"
+                  : "Remove passkey"
+            }
+            description="Enter your password to continue. This protects changes to your second factor."
+          />
+          <form onSubmit={runSensitive} noValidate className="mt-4 space-y-4">
+            <TextField
+              label="Password"
+              name="confirm-password"
+              type="password"
+              autoComplete="current-password"
+              value={confirmPassword}
+              error={fieldErrors.confirm_password}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+            />
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" disabled={busy || !confirmPassword}>
+                {busy ? "Working…" : "Confirm"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setSensitiveAction(null);
+                  setConfirmPassword("");
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </Panel>
+      ) : null}
 
       {codes ? (
         <Panel className="p-5">
@@ -139,10 +254,12 @@ export function PortalSecurity({ role, hasMfa }: { role: string; hasMfa: boolean
             <div className="space-y-3">
               <p className="text-sm text-muted">Add this secret to your app, then confirm a code.</p>
               <code className="block break-all rounded bg-parchment p-3 text-sm">{secret}</code>
-              {otpauth ? (
-                <a href={otpauth} className="text-sm font-semibold text-burgundy underline underline-offset-4">
+              {safeOtpauth ? (
+                <a href={safeOtpauth} className="text-sm font-semibold text-burgundy underline underline-offset-4">
                   Open in authenticator
                 </a>
+              ) : otpauth ? (
+                <p className="break-all text-xs text-muted">{otpauth}</p>
               ) : null}
               <form onSubmit={confirmTotp} className="flex items-end gap-3">
                 <label className="text-sm font-semibold text-midnight">
@@ -161,8 +278,23 @@ export function PortalSecurity({ role, hasMfa }: { role: string; hasMfa: boolean
             <div className="flex flex-wrap gap-3">
               <Button type="button" disabled={busy} onClick={startTotp}>Add authenticator</Button>
               {hasMfa ? (
-                <Button type="button" variant="outline" disabled={busy} onClick={regenerate}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => beginSensitive({ kind: "regenerate" })}
+                >
                   Regenerate recovery codes
+                </Button>
+              ) : null}
+              {hasMfa && !isStaff ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => beginSensitive({ kind: "disable" })}
+                >
+                  Disable authenticator
                 </Button>
               ) : null}
             </div>
@@ -188,7 +320,7 @@ export function PortalSecurity({ role, hasMfa }: { role: string; hasMfa: boolean
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => dropPasskey(passkey.id)}
+                  onClick={() => beginSensitive({ kind: "remove-passkey", id: passkey.id })}
                   className="rounded border border-clay/30 px-2 py-1 text-xs font-medium text-clay"
                 >
                   Remove
@@ -216,6 +348,100 @@ export function PortalSecurity({ role, hasMfa }: { role: string; hasMfa: boolean
           destroys it on the server. Sessions are never stored in the browser.
         </p>
       </Panel>
+
+      {!isEmailVerified ? (
+        <Panel>
+          <PanelHeader
+            title="Email address"
+            description="Confirming the address on the account."
+            action={<Badge tone="warn">Unconfirmed</Badge>}
+          />
+          <div className="space-y-3 p-5">
+            <p className="text-sm leading-relaxed text-muted">
+              This address has not been confirmed. Some portal features stay closed until it is.
+              Send yourself a fresh link if the original expired.
+            </p>
+            <Button type="button" variant="outline" disabled={busy} onClick={onResendVerification}>
+              Send a confirmation link
+            </Button>
+          </div>
+        </Panel>
+      ) : null}
+
+      <Panel>
+        <PanelHeader
+          title="Password"
+          description="Changing it ends every other session for this account."
+        />
+        <form onSubmit={onChangePassword} noValidate className="space-y-4 p-5">
+          <TextField
+            label="Current password"
+            name="current-password"
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            error={fieldErrors.current_password}
+            onChange={(event) => setCurrentPassword(event.target.value)}
+          />
+          <TextField
+            label="New password"
+            name="new-password"
+            type="password"
+            autoComplete="new-password"
+            hint="At least 12 characters. Avoid common or numeric-only passwords."
+            value={newPassword}
+            error={fieldErrors.new_password}
+            onChange={(event) => setNewPassword(event.target.value)}
+          />
+          <Button type="submit" disabled={busy || !currentPassword || !newPassword}>
+            {busy ? "Saving…" : "Change password"}
+          </Button>
+        </form>
+      </Panel>
     </div>
+  );
+}
+
+/**
+ * Shown on the settings screen when the API reports `email_unverified`: the
+ * caller has a real session, but only the resend endpoint is offered.
+ */
+export function PortalUnverifiedEmail({ email }: { email?: string }) {
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function onResend() {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await resendVerification();
+      setMessage("A new confirmation link is on its way. Check your inbox.");
+    } catch (err) {
+      setError(err instanceof PortalError ? err.detail : "Could not send the link.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Panel className="p-5">
+      <PanelHeader
+        title="Email address"
+        description={email ? `Confirming ${email}.` : "Confirming the address on the account."}
+        action={<Badge tone="warn">Unconfirmed</Badge>}
+      />
+      {message ? <div className="mt-4"><Alert tone="success">{message}</Alert></div> : null}
+      {error ? <div className="mt-4"><Alert>{error}</Alert></div> : null}
+      <p className="mt-4 text-sm leading-relaxed text-muted">
+        Send yourself a fresh confirmation link if the original expired, then sign in again.
+      </p>
+      <div className="mt-4">
+        <Button type="button" variant="outline" disabled={busy} onClick={onResend}>
+          {busy ? "Sending…" : "Send a confirmation link"}
+        </Button>
+      </div>
+    </Panel>
   );
 }
