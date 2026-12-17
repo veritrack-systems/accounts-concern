@@ -67,5 +67,9 @@ jobs:
       - uses: github/codeql-action/analyze@v3
         with:
           # This repository does not have GitHub code scanning enabled, so the
-          # SARIF upload fails even when the analysis itself succeeds.
+          # SARIF upload fails even when the analysis itself succeeds. Write the
+          # SARIF locally and fail the job ourselves on security-severity findings.
           upload: false
+          output: sarif-results
+      - name: Fail on CodeQL findings
+        run: node scripts/check-sarif.mjs sarif-results
