@@ -1,3 +1,6 @@
+# Runtime is Python 3.12 (Render PYTHON_VERSION 3.12.3 and CI setup-python 3.12).
+# Keep target-version aligned with that; do not run tests under a newer local
+# interpreter such as 3.14 — recreating .venv with python3.12 avoids drift.
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings.test"
 pythonpath = ["."]
