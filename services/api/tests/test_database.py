@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from config.database import NEON_CONN_MAX_AGE, database_from_url
+from tests.conftest import generated_encryption_key
 
 API_ROOT = Path(__file__).resolve().parents[1]
 
@@ -87,7 +88,7 @@ print(json.dumps({
             "DATABASE_URL": POOLED,
             "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
             "BFF_SHARED_SECRET": "x" * 32,
-            "FIELD_ENCRYPTION_KEY": "rcXQhqDa0wCE7BLErSaBnMxGzjKc2Lp_yvdmtQg52zQ=",
+            "FIELD_ENCRYPTION_KEY": generated_encryption_key(),
             "R2_BUCKET": "private-documents",
             "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
             "R2_ACCESS_KEY_ID": "access-key-id",

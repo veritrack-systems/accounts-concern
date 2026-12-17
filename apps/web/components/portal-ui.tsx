@@ -104,21 +104,37 @@ export function Stat({
 }
 
 export function EmptyState({
+  icon,
   title,
   description,
   action,
 }: {
+  icon?: React.ReactNode;
   title: string;
   description: string;
   action?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-white px-6 py-12 text-center">
+      {icon ? <span className="mb-3 text-burgundy">{icon}</span> : null}
       <p className="font-serif text-lg text-burgundy-deep">{title}</p>
       <p className="mt-2 max-w-md text-sm leading-relaxed text-muted">{description}</p>
       {action ? <div className="mt-5">{action}</div> : null}
     </div>
   );
+}
+
+export function Skeleton({ className }: { className?: string }) {
+  return <div aria-hidden="true" className={cn("animate-pulse rounded bg-parchment", className)} />;
+}
+
+export function initials(name: string | null | undefined, email: string): string {
+  const label = name?.trim() || email.split("@", 1)[0] || email;
+  const parts = label.split(/\s+/).filter(Boolean);
+  if (parts.length > 1) {
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+  return label.slice(0, 2).toUpperCase();
 }
 
 /** A horizontal toolbar for filters and actions above a list. */
