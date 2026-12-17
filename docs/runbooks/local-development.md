@@ -29,7 +29,7 @@ Terminal B:
 services/api/.venv/bin/python services/api/manage.py runserver
 ```
 
-Open http://127.0.0.1:3000. Submit the contact form. The API terminal prints the email, addressed to the mailbox in `apps/web/config/firm.ts`.
+Open http://127.0.0.1:3000. Submit the contact form. The API terminal prints the email, addressed to the mailbox in `apps/web/config/firm.ts`. Booking a consultation prints two: the request to the consultations inbox, and a short acknowledgement to the visitor's address.
 
 Turnstile uses Cloudflare's always-pass test widget unless `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is changed. That variable is read when the Next.js server starts. Restart `npm run dev` after editing it. Because it is a `NEXT_PUBLIC_` value, a production build bakes in whatever was set at build time.
 
@@ -55,11 +55,31 @@ psql -h 127.0.0.1 -U accounts -d postgres -c \
   .venv/bin/pytest)
 ```
 
-The RLS tests skip when `RLS_DATABASE_URL` is unset, so a plain `pytest` still passes locally without the role.
+The RLS tests skip when `RLS_DATABASE_URL` is unset, so a plain `pytest` still passes locally without the role. Use Python 3.12 for `.venv`: Render (`PYTHON_VERSION` `3.12.3`) and CI (`setup-python` 3.12) run 3.12, and a `.venv` created with a newer interpreter such as 3.14 can drift from the pinned wheels. Recreate it with `python3.12 -m venv services/api/.venv` if `python --version` inside the venv is not 3.12.
 
 ## Portal
 
 Sign in at `/portal/login`. Accounts are invite-only. In development, create a staff user and invite clients from the Django shell or the admin at `manage-internal/`. Staff must enrol a TOTP device or passkey before the portal opens for them. A client user needs an email-verified account.
+
+### Demo accounts
+
+To get a working set of accounts and sample data without inviting anyone by hand:
+
+```bash
+services/api/.venv/bin/python services/api/manage.py seed_demo_portal
+```
+
+It refuses to run unless `DEBUG` is on and the database host is local (`localhost`, `127.0.0.1`, `::1`, `db`, a Unix socket, or `*.local`), because every account shares one known password. An explicit `SEED_ALLOW_NONLOCAL=1` override exists only for a throwaway remote dev database. Re-running it resets the passwords and keeps the data, so run it again after a test wipes the database. All of these sign in at http://127.0.0.1:3000/portal/login with the password `portal-demo-2026`:
+
+| Account | Role | What it demonstrates |
+|---|---|---|
+| `partner@example.com` | Partner | Every client, audit log, Django admin at `manage-internal/` |
+| `manager@example.com` | Manager | Assigned clients, team management, no audit log |
+| `staff@example.com` | Staff | One client only, cannot assign other staff |
+| `client@example.com` | Client | One client, no second factor |
+| `client2@example.com` | Client | Two clients, so the client switcher appears |
+
+The three staff accounts share the TOTP secret `JBSWY3DPEHPK3PXP`. Add it to an authenticator app once and the same six-digit code works for all of them. The TOTP verifier rejects a code whose 30-second step was already used, so if a code is refused, wait for the next one.
 
 ## Useful commands
 
