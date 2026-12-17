@@ -25,5 +25,5 @@ paths = [
   '''services/api/tests/test_(allowed_hosts|database|health|mail|checks_keys)\.py$''',
 ]
 regexes = [
-  '''^rcXQhqDa0wCE7BLErSaBnMxGzjKc2Lp_yvdmtQg52zQ=$''',
+  '''rcXQhqDa0wCE7BLErSaBnMxGzjKc2Lp_yvdmtQg52zQ=''',
 ]
