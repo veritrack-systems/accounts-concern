@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from django.conf import settings
+from django.db import transaction
 from django.utils.functional import SimpleLazyObject
 
 from .models import ActorRole, AuditLog
@@ -134,7 +135,19 @@ def record(
         user_agent=(request.META.get("HTTP_USER_AGENT", "") if request else "")[:300],
         metadata=_strip_forbidden(metadata or {}),
     )
-    entry.save()
+    try:
+        with transaction.atomic():
+            entry.save()
+    except Exception:
+        # Audit writing must never break the user-facing operation. The
+        # savepoint keeps an outer transaction usable after the failure; log a
+        # warning and return None so callers can carry on.
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "Audit record failed for action=%s", action, exc_info=True
+        )
+        return None
     return entry
 
 
