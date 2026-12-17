@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  Building2,
   CalendarDays,
   ClipboardList,
   FolderOpen,
@@ -17,8 +18,9 @@ import {
   Users,
   X,
 } from "lucide-react";
-import type { SessionUser } from "@/lib/portal-session";
+import { capabilitiesOf, type PortalCapabilities, type SessionUser } from "@/lib/portal-capabilities";
 import { logout } from "@/lib/portal-api";
+import { initials } from "@/components/portal-ui";
 
 const ROLE_LABEL: Record<string, string> = {
   partner: "Partner",
@@ -31,6 +33,8 @@ type NavItem = {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" }>;
+  /** Which capability decides visibility. Omitted means every signed-in user. */
+  needs?: (caps: PortalCapabilities) => boolean;
 };
 
 const WORKSPACE: NavItem[] = [
@@ -42,26 +46,86 @@ const WORKSPACE: NavItem[] = [
   { href: "/portal/appointments", label: "Appointments", icon: CalendarDays },
 ];
 
-const ADMIN: NavItem[] = [
-  { href: "/portal/team", label: "Team & access", icon: Users },
-  { href: "/portal/audit", label: "Audit log", icon: ScrollText },
+const PRACTICE: NavItem[] = [
+  { href: "/portal/clients", label: "Clients", icon: Building2, needs: (caps) => caps.manage_team },
+  { href: "/portal/team", label: "Team & access", icon: Users, needs: (caps) => caps.manage_team },
+  { href: "/portal/audit", label: "Audit log", icon: ScrollText, needs: (caps) => caps.view_audit },
 ];
 
 function isActive(pathname: string, href: string): boolean {
   return href === "/portal" ? pathname === "/portal" : pathname.startsWith(href);
 }
 
-export function PortalShell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
+function visible(items: NavItem[], caps: PortalCapabilities): NavItem[] {
+  return items.filter((item) => !item.needs || item.needs(caps));
+}
+
+function NavList({
+  items,
+  pathname,
+  badges,
+}: {
+  items: NavItem[];
+  pathname: string;
+  badges: Record<string, number>;
+}) {
+  return (
+    <ul className="space-y-0.5">
+      {items.map((item) => {
+        const active = isActive(pathname, item.href);
+        const Icon = item.icon;
+        const count = badges[item.href] ?? 0;
+        return (
+          <li key={item.href}>
+            <Link
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={
+                active
+                  ? "flex items-center gap-3 rounded-md bg-burgundy px-3 py-2.5 text-sm font-semibold text-white"
+                  : "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-muted transition-colors hover:bg-parchment hover:text-burgundy"
+              }
+            >
+              <Icon className={active ? "size-4 shrink-0 text-white" : "size-4 shrink-0"} aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              {count > 0 ? (
+                <span
+                  className={
+                    active
+                      ? "rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-bold text-white"
+                      : "rounded-full bg-burgundy px-1.5 py-0.5 text-[10px] font-bold text-white"
+                  }
+                  aria-label={`${count} unread`}
+                >
+                  {count > 99 ? "99+" : count}
+                </span>
+              ) : null}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function PortalShell({
+  user,
+  children,
+  badges = {},
+}: {
+  user: SessionUser;
+  children: React.ReactNode;
+  /** Nav badges, e.g. unread messages. Server-computed per request. */
+  badges?: Record<string, number>;
+}) {
   const pathname = usePathname();
-  const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const isStaff = user.role !== "client";
+  const caps = capabilitiesOf(user);
 
-  const admin = ADMIN.filter((item) => item.href !== "/portal/audit" || user.role === "partner");
+  const practice = visible(PRACTICE, caps);
   const roleLabel = ROLE_LABEL[user.role] ?? user.role;
 
-  // Close the mobile drawer whenever the route changes.
   useEffect(() => {
     setDrawerOpen(false);
   }, [pathname]);
@@ -71,9 +135,11 @@ export function PortalShell({ user, children }: { user: SessionUser; children: R
     try {
       await logout();
     } catch {
-      // Even if the call fails, send the user to the sign-in page.
+      // The logout route clears the browser cookies even if the API call fails.
     }
-    router.push("/portal/login");
+    // Navigate through the server-side logout route so cookies are always
+    // cleared and the sign-in page is reached only after the session is gone.
+    window.location.assign("/portal/logout");
   }
 
   const sidebar = (
@@ -82,64 +148,26 @@ export function PortalShell({ user, children }: { user: SessionUser; children: R
         <span className="grid size-9 place-items-center rounded bg-burgundy font-serif text-sm text-white">
           AC
         </span>
-        <span>
-          <span className="block font-serif text-base leading-tight text-burgundy-deep">Client portal</span>
+        <span className="min-w-0">
+          <span className="block truncate font-serif text-base leading-tight text-burgundy-deep">
+            Client portal
+          </span>
           <span className="block text-[11px] uppercase tracking-wide text-muted">{roleLabel}</span>
         </span>
       </Link>
 
       <nav aria-label="Portal" className="flex-1 overflow-y-auto px-3 py-5">
-        <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Workspace</p>
-        <ul className="space-y-1">
-          {WORKSPACE.map((item) => {
-            const active = isActive(pathname, item.href);
-            const Icon = item.icon;
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={
-                    active
-                      ? "flex items-center gap-3 rounded-md bg-burgundy px-3 py-2.5 text-sm font-semibold text-white"
-                      : "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-muted hover:bg-parchment hover:text-burgundy"
-                  }
-                >
-                  <Icon className={active ? "size-4 text-white" : "size-4"} aria-hidden="true" />
-                  {item.label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+          Workspace
+        </p>
+        <NavList items={WORKSPACE} pathname={pathname} badges={badges} />
 
-        {isStaff && admin.length ? (
+        {practice.length ? (
           <>
             <p className="mt-6 px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Administration
+              Practice
             </p>
-            <ul className="space-y-1">
-              {admin.map((item) => {
-                const active = isActive(pathname, item.href);
-                const Icon = item.icon;
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      aria-current={active ? "page" : undefined}
-                      className={
-                        active
-                          ? "flex items-center gap-3 rounded-md bg-burgundy px-3 py-2.5 text-sm font-semibold text-white"
-                          : "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-muted hover:bg-parchment hover:text-burgundy"
-                      }
-                    >
-                      <Icon className={active ? "size-4 text-white" : "size-4"} aria-hidden="true" />
-                      {item.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+            <NavList items={practice} pathname={pathname} badges={badges} />
           </>
         ) : null}
       </nav>
@@ -151,16 +179,19 @@ export function PortalShell({ user, children }: { user: SessionUser; children: R
           className={
             isActive(pathname, "/portal/settings")
               ? "flex items-center gap-3 rounded-md bg-parchment px-3 py-2.5 text-sm font-semibold text-burgundy"
-              : "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-muted hover:bg-parchment hover:text-burgundy"
+              : "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-muted transition-colors hover:bg-parchment hover:text-burgundy"
           }
         >
-          <Shield className="size-4" aria-hidden="true" />
+          <Shield className="size-4 shrink-0" aria-hidden="true" />
           Security
         </Link>
 
         <div className="mt-2 flex items-center gap-3 rounded-md px-3 py-2">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-burgundy/10 text-sm font-semibold text-burgundy">
-            {(user.name || user.email).slice(0, 1).toUpperCase()}
+          <span
+            aria-hidden="true"
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-burgundy/10 text-xs font-semibold text-burgundy"
+          >
+            {initials(user.name, user.email)}
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold leading-tight text-midnight">
@@ -173,9 +204,9 @@ export function PortalShell({ user, children }: { user: SessionUser; children: R
           type="button"
           onClick={onSignOut}
           disabled={signingOut}
-          className="mt-1 flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-burgundy hover:bg-parchment disabled:opacity-60"
+          className="mt-1 flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-burgundy transition-colors hover:bg-parchment disabled:opacity-60"
         >
-          <LogOut className="size-4" aria-hidden="true" />
+          <LogOut className="size-4 shrink-0" aria-hidden="true" />
           {signingOut ? "Signing out…" : "Sign out"}
         </button>
       </div>
@@ -183,16 +214,16 @@ export function PortalShell({ user, children }: { user: SessionUser; children: R
   );
 
   return (
-    <div className="min-h-dvh bg-ivory lg:grid lg:grid-cols-[272px_1fr]">
-      {/* Desktop sidebar */}
+    <div className="min-h-dvh bg-ivory lg:grid lg:grid-cols-[272px_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-dvh border-r border-line bg-white lg:block">
         {sidebar}
       </aside>
 
-      {/* Mobile top bar */}
       <div className="sticky top-0 z-40 flex items-center justify-between border-b border-line bg-white px-4 py-3 lg:hidden">
         <Link href="/portal" className="flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded bg-burgundy font-serif text-xs text-white">AC</span>
+          <span className="grid size-8 place-items-center rounded bg-burgundy font-serif text-xs text-white">
+            AC
+          </span>
           <span className="font-serif text-base text-burgundy-deep">Client portal</span>
         </Link>
         <button
@@ -206,7 +237,6 @@ export function PortalShell({ user, children }: { user: SessionUser; children: R
         </button>
       </div>
 
-      {/* Mobile drawer */}
       {drawerOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button
@@ -229,8 +259,11 @@ export function PortalShell({ user, children }: { user: SessionUser; children: R
         </div>
       ) : null}
 
-      <div className="flex min-w-0 flex-col">
-        <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-5 py-10 sm:px-8">
+      <div className="flex min-w-0 max-w-full flex-col overflow-x-clip">
+        <main
+          id="main"
+          className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-5 py-8 sm:px-8 sm:py-10"
+        >
           {children}
         </main>
         <footer className="border-t border-line py-6">

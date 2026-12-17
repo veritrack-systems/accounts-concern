@@ -51,9 +51,23 @@ class AuditListView(APIView):
     permission_classes = [PartnerPermission]
 
     def get(self, request):
-        queryset = _filtered(request)[:500]
+        try:
+            requested_limit = int(request.query_params.get("limit", 100))
+            offset = max(int(request.query_params.get("offset", 0)), 0)
+        except ValueError:
+            return Response(
+                {"status": "error", "detail": "Limit and offset must be integers."},
+                status=400,
+            )
+        limit = min(max(requested_limit, 1), 500)
+        queryset = _filtered(request)
+        total = queryset.count()
+        queryset = queryset[offset : offset + limit]
         return Response(
             {
+                "total": total,
+                "limit": limit,
+                "offset": offset,
                 "actions": AuditAction.choices,
                 "events": [
                     {
@@ -204,7 +218,10 @@ class ClientDashboardView(APIView):
             client_visible=True,
             status__in=[Task.Status.TODO, Task.Status.IN_PROGRESS],
         ).select_related("client").order_by("due", "-created_at")[:5]
-        threads = Thread.objects.filter(client__in=clients).order_by("-updated_at")[:5]
+        threads = Thread.objects.filter(client__in=clients)
+        if request.user.role == Role.CLIENT:
+            threads = threads.filter(participants=request.user)
+        threads = threads.order_by("-updated_at")[:5]
         unread = Message.objects.filter(
             thread__in=threads, receipts__user=request.user
         ).count()
@@ -215,7 +232,9 @@ class ClientDashboardView(APIView):
                 "counts": {
                     "open_requests": open_requests.count(),
                     "open_tasks": open_tasks.count(),
-                    "documents": Document.objects.filter(client__in=clients).count(),
+                    "documents": Document.objects.filter(
+                        client__in=clients, visibility=Document.Visibility.CLIENT
+                    ).count(),
                     "threads": Thread.objects.filter(client__in=clients).count(),
                     "upcoming_appointments": Appointment.objects.filter(
                         client__in=clients,

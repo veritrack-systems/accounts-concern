@@ -42,9 +42,13 @@ class MessageSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_attachments(self, obj):
+        attachments = obj.attachments.select_related("document")
+        request = self.context.get("request")
+        if request and request.user.role == Role.CLIENT:
+            attachments = attachments.filter(document__visibility=Document.Visibility.CLIENT)
         return [
             {"id": str(item.document_id), "filename": item.document.filename}
-            for item in obj.attachments.select_related("document")
+            for item in attachments
         ]
 
 
@@ -61,6 +65,8 @@ class ThreadListView(APIView):
 
     def get(self, request):
         queryset = scope_to_user(Thread.objects.all(), request.user)
+        if request.user.role == Role.CLIENT:
+            queryset = queryset.filter(participants=request.user)
         client_id = request.query_params.get("client")
         if client_id:
             queryset = queryset.filter(client_id=client_id)
@@ -93,7 +99,10 @@ class ThreadDetailView(APIView):
     serializer_class = MessageSerializer
 
     def get(self, request, pk):
-        thread = scope_to_user(Thread.objects.all(), request.user).filter(pk=pk).first()
+        queryset = scope_to_user(Thread.objects.all(), request.user)
+        if request.user.role == Role.CLIENT:
+            queryset = queryset.filter(participants=request.user)
+        thread = queryset.filter(pk=pk).first()
         if thread is None:
             raise Http404()
         messages = thread.messages.select_related("sender").prefetch_related("attachments")
@@ -112,7 +121,9 @@ class ThreadDetailView(APIView):
         return Response(
             {
                 "thread": ThreadSerializer(thread).data,
-                "messages": MessageSerializer(messages, many=True).data,
+                "messages": MessageSerializer(
+                    messages, many=True, context={"request": request}
+                ).data,
             }
         )
 
@@ -122,7 +133,10 @@ class MessageCreateView(APIView):
     serializer_class = MessageSerializer
 
     def post(self, request, pk):
-        thread = scope_to_user(Thread.objects.all(), request.user).filter(pk=pk).first()
+        queryset = scope_to_user(Thread.objects.all(), request.user)
+        if request.user.role == Role.CLIENT:
+            queryset = queryset.filter(participants=request.user)
+        thread = queryset.filter(pk=pk).first()
         if thread is None:
             raise Http404()
         if not can_message(request.user, thread.client):
@@ -134,11 +148,12 @@ class MessageCreateView(APIView):
             return Response({"status": "error", "detail": "The message is too long."}, status=400)
 
         attachment_ids = request.data.get("attachments") or []
-        documents = list(
-            Document.objects.filter(
-                pk__in=attachment_ids, client=thread.client
+        documents_queryset = Document.objects.filter(pk__in=attachment_ids, client=thread.client)
+        if request.user.role == Role.CLIENT:
+            documents_queryset = documents_queryset.filter(
+                visibility=Document.Visibility.CLIENT
             )
-        )
+        documents = list(documents_queryset)
         if len(documents) != len(set(map(str, attachment_ids))):
             raise Http404()
 

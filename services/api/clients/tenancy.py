@@ -78,54 +78,6 @@ def scope_to_user(queryset: QuerySet, user: User, *, field: str = "client") -> Q
     return queryset.filter(**{f"{field}__in": clients_for_user(user)})
 
 
-@contextlib.contextmanager
-def rls_scope(user: User):
-    """Resolve client-scoped session data with the authenticated user's RLS context."""
-    if connection.vendor != "postgresql":
-        yield
-        return
-
-    with transaction.atomic():
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT coalesce(current_setting('app.user_id', true), ''), "
-                "coalesce(current_setting('app.client_ids', true), '')"
-            )
-            previous = cursor.fetchone() or ("", "")
-        try:
-            set_rls_context(user, [])
-            client_ids = [
-                str(client_id) for client_id in clients_for_user(user).values_list("pk", flat=True)
-            ]
-            set_rls_context(user, client_ids)
-            yield
-        finally:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    "SELECT set_config('app.user_id', %s, true), "
-                    "set_config('app.client_ids', %s, true)",
-                    [previous[0] or "", previous[1] or ""],
-                )
-
-
-class RlsSessionMiddleware:
-    """Set and restore the PostgreSQL row-level-security session scope."""
-
-    def __init__(self, get_response):
-        self.get_response = get_response
-
-    def __call__(self, request):
-        user = getattr(request, "user", None)
-        if (
-            user is None
-            or not getattr(user, "is_authenticated", False)
-            or not getattr(user, "is_active", False)
-        ):
-            return self.get_response(request)
-        with rls_scope(user):
-            return self.get_response(request)
-
-
 def require_mfa(user: User) -> bool:
     """Staff cannot use the portal without a second factor."""
     if user.role == Role.CLIENT:
@@ -142,7 +94,12 @@ class IsAuthenticatedAndActive(permissions.BasePermission):
 
 
 class PortalPermission(IsAuthenticatedAndActive):
-    """Require the same portal eligibility check as the session endpoint."""
+    """Authenticated, active, (for staff) MFA-enrolled, and (for clients) verified.
+
+    Delegates to ``accounts.auth.can_use_portal`` so the gate and the session
+    endpoint that describes it share one definition. Imported inside the method
+    because ``accounts.auth`` imports this module.
+    """
 
     message = "The portal is not available for this account yet."
 
@@ -179,6 +136,83 @@ class PartnerPermission(StaffPermission):
         if not super().has_permission(request, view):
             return False
         return request.user.is_partner
+
+
+@contextlib.contextmanager
+def rls_scope(user: User):
+    """Run the enclosed queries with the RLS session context set for ``user``.
+
+    Used by the middleware for ordinary requests and by views that resolve a
+    user *after* the middleware ran (login, MFA verification, session restore):
+    at that point the middleware saw an anonymous request, so the FORCEd
+    policies would otherwise hide every client-scoped row.
+    """
+    if connection.vendor != "postgresql":
+        yield
+        return
+    with transaction.atomic():
+        previous = RlsSessionMiddleware._current_settings()
+        try:
+            set_rls_context(user, [])
+            client_ids = [
+                str(cid) for cid in clients_for_user(user).values_list("pk", flat=True)
+            ]
+            set_rls_context(user, client_ids)
+            yield
+        finally:
+            RlsSessionMiddleware._restore(previous)
+
+
+class RlsSessionMiddleware:
+    """Set the PostgreSQL session variables the RLS policies read.
+
+    RLS is FORCEd on the client-owned tables (migration 0003), so every query
+    that touches them must run inside a transaction carrying the caller's
+    ``app.client_ids``. The application filters every queryset too, so a
+    missing context is deny-all rather than a leak. The first ``set_config``
+    call provides ``app.user_id`` (and an empty client list) so the
+    membership/assignment queries in ``clients_for_user`` can resolve the
+    caller's scope; the second sets the resolved ids. The prior values are
+    restored before returning so a pooled connection is not left scoped to one
+    tenant.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        user = getattr(request, "user", None)
+        if (
+            user is None
+            or not getattr(user, "is_authenticated", False)
+            or not getattr(user, "is_active", False)
+        ):
+            return self.get_response(request)
+        with rls_scope(user):
+            return self.get_response(request)
+
+    @staticmethod
+    def _current_settings() -> tuple[str, str]:
+        if connection.vendor != "postgresql":
+            return "", ""
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT coalesce(current_setting('app.user_id', true), ''), "
+                "coalesce(current_setting('app.client_ids', true), '')"
+            )
+            row = cursor.fetchone()
+        return (row[0] or "", row[1] or "") if row else ("", "")
+
+    @staticmethod
+    def _restore(previous: tuple[str, str]) -> None:
+        if connection.vendor != "postgresql":
+            return
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT set_config('app.user_id', %s, true), "
+                "set_config('app.client_ids', %s, true)",
+                [previous[0], previous[1]],
+            )
 
 
 class ClientObjectPermission(PortalPermission):
