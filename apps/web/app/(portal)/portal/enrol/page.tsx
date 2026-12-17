@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PortalEnrol } from "@/components/portal-enrol";
-import { currentUser } from "@/lib/portal-session";
+import { sessionState } from "@/lib/portal-session";
 
 export const metadata: Metadata = {
   title: "Set up two-factor sign-in",
@@ -15,11 +15,18 @@ export const dynamic = "force-dynamic";
  * reaches only the enrolment endpoints. This page is where it spends it.
  *
  * Anyone already enrolled is sent to the overview; anyone with no session at
- * all goes back to sign-in.
+ * all goes back to sign-in. Only `enrolment_required` (or an interactive
+ * session that has not enrolled yet) may see the enrolment screen.
  */
 export default async function PortalEnrolPage() {
-  const user = await currentUser();
-  if (user?.has_mfa) redirect("/portal");
+  const state = await sessionState();
+  if (state.status === "ok" && state.user.has_mfa) redirect("/portal");
+  if (state.status === "ok" && !state.user.has_mfa) {
+    // An interactive session without MFA is only valid for staff in the middle
+    // of enrolment; allow the enrolment UI.
+  } else if (state.status !== "enrolment_required") {
+    redirect("/portal/login");
+  }
 
   return (
     <main id="main" className="mx-auto w-full max-w-md px-5 py-16">

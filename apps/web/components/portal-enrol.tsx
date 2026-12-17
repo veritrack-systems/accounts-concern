@@ -50,6 +50,8 @@ export function PortalEnrol() {
     }
   }
 
+  const safeOtpauth = otpauth && otpauth.startsWith("otpauth://") ? otpauth : null;
+
   if (codes) {
     return (
       <div className="mt-6 space-y-5 rounded-2xl border border-midnight/10 bg-white p-6">
@@ -65,8 +67,8 @@ export function PortalEnrol() {
             </li>
           ))}
         </ul>
-        <Button type="button" className="w-full" onClick={() => router.push("/portal/login")}>
-          Sign in again
+        <Button type="button" className="w-full" onClick={() => router.push("/portal")}>
+          Continue to the portal
         </Button>
       </div>
     );
@@ -90,13 +92,15 @@ export function PortalEnrol() {
             Add this key to your authenticator app, then enter the six-digit code it shows.
           </p>
           <code className="block break-all rounded bg-parchment p-3 text-sm">{secret}</code>
-          {otpauth ? (
+          {safeOtpauth ? (
             <a
-              href={otpauth}
+              href={safeOtpauth}
               className="text-sm font-semibold text-burgundy underline underline-offset-4"
             >
               Open in authenticator
             </a>
+          ) : otpauth ? (
+            <p className="break-all text-xs text-muted">{otpauth}</p>
           ) : null}
           <TextField
             label="Authentication code"

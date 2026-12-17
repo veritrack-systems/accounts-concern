@@ -14,6 +14,7 @@ from django.test import override_settings
 from config.checks import assert_production_settings
 from config.email_backends import EmailDeliveryError, ResendEmailBackend
 from config.mail import RESEND_BACKEND, email_settings_from_env
+from tests.conftest import generated_encryption_key
 
 API_ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,7 +26,7 @@ def production_env(**overrides: str | None) -> dict[str, str]:
         "DATABASE_URL": "postgres://db.invalid/app",
         "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
         "BFF_SHARED_SECRET": "x" * 32,
-        "FIELD_ENCRYPTION_KEY": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "FIELD_ENCRYPTION_KEY": generated_encryption_key(),
         "R2_BUCKET": "private-documents",
         "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
         "R2_ACCESS_KEY_ID": "access-key-id",

@@ -17,6 +17,35 @@ class Role(models.TextChoices):
 STAFF_ROLES = frozenset({Role.PARTNER, Role.MANAGER, Role.STAFF})
 ELEVATED_ROLES = frozenset({Role.PARTNER, Role.MANAGER})
 
+# Rank orders the practice roles for who may administer whom.
+ROLE_RANK = {
+    Role.PARTNER: 3,
+    Role.MANAGER: 2,
+    Role.STAFF: 1,
+    Role.CLIENT: 0,
+}
+
+
+def may_manage(actor_role: str, target_role: str) -> bool:
+    """True when ``actor_role`` may invite, promote, demote or deactivate someone
+    at ``target_role``.
+
+    A partner administers everyone, including another partner — a departed
+    partner has to be removable by someone. Every other role only manages roles
+    it strictly outranks. Two escalation paths this closes:
+
+    * a staff member promoting any account (their own or a colleague's) to
+      partner in one request;
+    * a staff member inviting a manager to an address they control, accepting
+      the invitation, and signing in with more rights than they hold.
+
+    Self-administration is refused separately by the caller; the legitimate
+    self-service actions are the password, passkey and recovery endpoints.
+    """
+    if actor_role == Role.PARTNER:
+        return True
+    return ROLE_RANK.get(actor_role, -1) > ROLE_RANK.get(target_role, -1)
+
 
 class UserManager(BaseUserManager):
     use_in_migrations = True
@@ -116,7 +145,15 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     @property
     def has_mfa(self) -> bool:
-        return self.mfa_enabled and (self.totp_confirmed or self.passkeys.exists())
+        """Whether a confirmed second factor actually exists.
+
+        Deliberately derived from the factors themselves rather than the cached
+        ``mfa_enabled`` flag: a drift between the two routed a staff account
+        with a confirmed authenticator to the bootstrap session (or let a
+        factor-less account past the login gate). ``mfa_enabled`` stays as a
+        denormalised mirror maintained by ``refresh_mfa_enabled``.
+        """
+        return bool(self.totp_confirmed or self.passkeys.exists())
 
     @property
     def is_locked(self) -> bool:
