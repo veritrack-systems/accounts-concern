@@ -64,7 +64,8 @@ def upload_document(
 
     envelope, data_key = encrypt_for_storage(content)
     key = storage_key_for(client, filename)
-    get_store().put(key, envelope, content_type="application/octet-stream")
+    store = get_store()
+    store.put(key, envelope, content_type="application/octet-stream")
 
     document = Document(
         client=client,
@@ -82,7 +83,13 @@ def upload_document(
         scan_result=scan_result,
     )
     document.data_key = data_key
-    document.save()
+    try:
+        document.save()
+    except Exception:
+        # Storage is not transactional. If the row cannot be written, remove
+        # the orphaned encrypted object rather than leaving it behind.
+        store.delete(key)
+        raise
 
     record(
         action=AuditAction.DOCUMENT_UPLOADED,
@@ -134,7 +141,8 @@ def new_version(*, user, document: Document, upload, content_type: str, request=
         raise UploadRejected("The file did not pass the malware scan.", status=422)
     envelope, data_key = encrypt_for_storage(content)
     key = storage_key_for(document.client, document.filename)
-    get_store().put(key, envelope, content_type="application/octet-stream")
+    store = get_store()
+    store.put(key, envelope, content_type="application/octet-stream")
 
     version = Document(
         client=document.client,
@@ -154,7 +162,11 @@ def new_version(*, user, document: Document, upload, content_type: str, request=
         scan_result=scan_result,
     )
     version.data_key = data_key
-    version.save()
+    try:
+        version.save()
+    except Exception:
+        store.delete(key)
+        raise
     record(
         action=AuditAction.DOCUMENT_VERSION_ADDED,
         request=request,
