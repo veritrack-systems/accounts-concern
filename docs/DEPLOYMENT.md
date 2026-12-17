@@ -12,15 +12,15 @@ Firm name, tagline, and contact details are edited only in `apps/web/config/firm
 
 ## What the code can deploy today
 
-Phase 1 is the only phase with behaviour to deploy:
+The repository contains Phase 1 and the Phase 2 secure client portal (see the Phase 2 section below). The portal is implemented in the tree; it is not deployed until the Phase 2 go-live checks pass.
 
-- `apps/web` — Next.js 15 public site, including contact and consultation forms.
-- `services/api` — Django 5 enquiry API (`/health/`, `POST /api/contact/`, `POST /api/bookings/`), Django admin, editable tax rules, and empty apps reserved for later phases.
+- `apps/web` — Next.js 15 public site, including contact and consultation forms, and the portal screens behind `/portal/*` with the `/api/portal/*` BFF routes.
+- `services/api` — Django 5 API: `/health/`, `POST /api/contact/`, `POST /api/bookings/`, the portal identity, clients, documents, messaging, tasks, audit and tax-rules endpoints, editable tax rules, and Django admin. `services/api/config/settings/base.py` reads the firm identity through `services/api/config/firm.py`.
 - `packages/brand` — colour and type tokens the site imports.
 - `infra/render.yaml` — a free-tier Render blueprint for the API service. It does not create a database. Postgres is Neon, and `DATABASE_URL` is set by hand.
 - `infra/vercel.json` — a blueprint of install commands and static security headers. Vercel does not load it from `infra/`. The live headers come from `apps/web/middleware.ts` and `apps/web/next.config.ts`.
 
-`QuickBooksConnector`, `XeroConnector`, and `CsvConnector` raise `NotImplementedError`. There is no Sage package yet. The host allow-list for QuickBooks, Xero, and Sage is already in `services/api/integrations/base.py`. Accounts, clients, documents, messaging, audit, and tasks are installed Django apps with no models. There is no Sentry SDK, no object-storage client, no Fernet field encryption, no MFA, no row-level security policy, no job runner, and no AI client.
+`QuickBooksConnector`, `XeroConnector`, and `CsvConnector` raise `NotImplementedError`. There is no Sage package yet. The host allow-list for QuickBooks, Xero, and Sage is already in `services/api/integrations/base.py`. Phase 2 is implemented: identity with invite-only accounts, email verification, password reset, Argon2id, TOTP (`pyotp`) plus hashed recovery codes, passkeys (`py_webauthn`), custom lockout (5 failures, then 15 minutes — `django-axes` is not installed), server-side sessions with a 30-minute idle timeout, DRF throttling, and step-up password checks for factor changes; tenant-scoped clients with PostgreSQL row-level security (`clients/migrations/0002_row_level_security.py`); encrypted document storage on Cloudflare R2 (SSE plus AES-GCM/Fernet envelope encryption via `FIELD_ENCRYPTION_KEY`); messaging, tasks, appointments, and an append-only audit log. Still absent: a Sentry SDK, a job runner (`django-q2`), and an AI client.
 
 Later phases below say what to deploy **after that phase is merged**. Do not point a production domain at a feature the code does not have.
 
@@ -140,10 +140,11 @@ Restore drill, before calling production ready, and again each quarter:
    - `DIRECT_DATABASE_URL` — the Neon **direct** string for the same branch. The build uses it for `migrate`. If it is empty, the build falls back to `DATABASE_URL`, which is the wrong host once pooling is on. Set both.
    - `ALLOWED_HOSTS` — the hostname Render assigns, usually `accounts-concern.onrender.com`, with no scheme, no port, no trailing slash and no spaces. Boot fails on a malformed entry, because Django would otherwise answer every request with HTTP 400 while the deploy looks healthy. Add a custom API hostname only if you create one.
    - `TURNSTILE_SECRET_KEY` — the real secret from the Turnstile step below.
-   - `BFF_SHARED_SECRET` — the same value as on Vercel.
+   - `BFF_SHARED_SECRET` — the same value as on Vercel. At least 32 characters; production refuses shorter values.
+   - `CSRF_TRUSTED_ORIGINS` — exact public site origin(s), comma-separated, for example `https://www.practice.invalid`, plus the API origin if admin forms post directly. Required: the portal BFF forwards the browser `Origin` and Django rejects unsafe methods whose origin is not listed.
    - `DEFAULT_FROM_EMAIL` — a sender address on the domain verified in Resend. `website@localhost` aborts boot.
    - `RESEND_API_KEY` — the API key from the Resend dashboard. The API refuses to boot without it. Never put it in git.
-6. Build command, already in the blueprint: `pip install -r requirements.txt && python manage.py collectstatic --noinput && DATABASE_URL="${DIRECT_DATABASE_URL:-$DATABASE_URL}" python manage.py migrate`. Start command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`. Health check: `/health/`.
+6. Build command, already in the blueprint: `pip install -r requirements.txt && python manage.py collectstatic --noinput && DATABASE_URL="${DIRECT_DATABASE_URL:-$DATABASE_URL}" python manage.py migrate`. The build runs `migrate` against `DIRECT_DATABASE_URL` when it is set, because Neon's pooler cannot serve the migration advisory lock. Start command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers ${WEB_CONCURRENCY:-2} --timeout 60 --access-logfile -`. Health check: `/health/`.
 7. The first successful deploy applies `contact.0001_initial` (enquiry and rate-limit tables). The reserved apps have no migrations yet. Confirm in the shell with `python manage.py showmigrations`.
 8. Open `https://<render-host>/health/`. Expect `{"status":"ok","database":"ok"}`. `/` returns the service name and the health path. There is no browser UI on this host.
 9. Create the first admin user in the Render shell, not in a committed fixture: `python manage.py createsuperuser`. The password validators require at least 12 characters. Store the password in the password manager.
@@ -156,7 +157,7 @@ Restore drill, before calling production ready, and again each quarter:
 - Two gunicorn workers (`WEB_CONCURRENCY` `2`) can exhaust a 512 MB instance. If the service restarts or fails its health check under memory pressure, set `WEB_CONCURRENCY` to `1` and redeploy. Each worker holds its own connection to the Neon pooler.
 - Neon free still scales to zero after 5 minutes with no queries, even when the Render service is awake. The first request after suspend is slower. Launch can disable scale to zero; that is part of the Launch approval, not a Render setting.
 
-The API process reads `apps/web/config/firm.ts` from the git checkout (`services/api/contact/firm.py`). Render's native Python runtime clones the whole repository and sets the working directory to `services/api`, so that path resolves. A future image that copies only `services/api` will fail closed when an enquiry is sent. Check this with the contact smoke test after the first deploy.
+The API process reads `apps/web/config/firm.ts` from the git checkout (`services/api/config/firm.py`). Render's native Python runtime clones the whole repository and sets the working directory to `services/api`, so that path resolves. If a future image copies only `services/api`, set `FIRM_CONFIG_PATH` to the absolute path of `firm.ts`; the API fails closed with an error naming that variable when the file cannot be read. Check this with the contact smoke test after the first deploy.
 
 ### Other services
 
@@ -237,7 +238,7 @@ Do not put `DJANGO_SECRET_KEY`, `DATABASE_URL`, or `TURNSTILE_SECRET_KEY` on Ver
 After migrations run, open **Tax → Tax rules** in Django admin. The four seed records are inactive.
 Check VAT, NHIL, GETFund and the COVID-19 levy against current GRA guidance. Verify each rate, basis and effective dates before enabling a rule.
 Enter rates as percentage points. For changes, add a dated row with the same code and close the previous date range.
-The public calendar reads `/api/tax-rules/`, which returns the latest active, currently effective rule per supported code.
+The public calendar reads `/api/tax-rules/`, which returns the latest active, currently effective rule per supported code. The Next.js server calls that endpoint with `X-BFF-Secret` (from `BFF_SHARED_SECRET`) because production requires the BFF header on `/api/` paths; keep `BFF_SHARED_SECRET` set on both Vercel and Render, or the calendar silently renders empty.
 
 ### Security checks before go-live
 
@@ -398,7 +399,7 @@ Restore drill each quarter: a new Neon branch, or a dump loaded into a new branc
 3. Send a test exception from a staging deploy. Confirm the event arrived with the email, name, and document name scrubbed.
 4. Add the ingest host to `connect-src` in the same change that adds the browser SDK.
 
-**Turnstile** stays on the public forms. Login throttling is the portal's control (django-axes is the planned lockout: 5 failures, then 15 minutes). It is not installed yet. Do not go live on a login form that has neither lockout nor a throttle.
+**Turnstile** stays on the public forms. Login throttling and lockout are implemented in the portal itself (`accounts.services`: 5 failures, then a 15-minute lock with backoff, plus DRF throttle rates for login, password reset, and MFA). `django-axes` is not installed. Do not remove those controls; verify them with the security checks below.
 
 **DNS.** No new domain is required. The portal is paths on the same site.
 
@@ -408,7 +409,7 @@ Add these only when the merged code reads them. They are commented in `.env.exam
 
 | Variable | Where | Intended value | Read today |
 |---|---|---|---|
-| `FIELD_ENCRYPTION_KEY` | Render | URL-safe base64 of 32 random bytes. Fernet / MultiFernet key for TOTP secrets, ID numbers and document data keys. Comma-separate to rotate as `NEW,OLD`. | Yes |
+| `FIELD_ENCRYPTION_KEY` | Render | URL-safe base64 of 32 random bytes. Fernet / MultiFernet key for TOTP secrets, ID numbers and document data keys. Comma-separate to rotate as `NEW,OLD`. Production rejects the published development fallback key and the all-zero test key. | Yes |
 | `SENTRY_DSN` | Render | Server project DSN | No |
 | `SENTRY_ENVIRONMENT` | Render | `production` or `preview` | No |
 | `NEXT_PUBLIC_SENTRY_DSN` | Vercel | Browser DSN, only if a browser SDK is merged. It is public. | No |
@@ -419,7 +420,7 @@ Add these only when the merged code reads them. They are commented in `.env.exam
 | `R2_ENDPOINT_URL` | Render | `https://<account-id>.r2.cloudflarestorage.com` | Yes |
 | `BACKUP_R2_BUCKET` | Render | Bucket or prefix for encrypted dumps. May be a second bucket. | No |
 | `PORTAL_BASE_URL` | Render | Public site origin used in portal email links | Yes |
-| `BFF_SHARED_SECRET` | Render | Already a Phase 1 variable; now also required to reach `/api/` | Yes |
+| `BFF_SHARED_SECRET` | Render | Already a Phase 1 variable; now also required to reach `/api/` (the Next.js server sends `X-BFF-Secret`). At least 32 characters. | Yes |
 | `CSRF_TRUSTED_ORIGINS` | Render | Include the exact public site origin (for example the origin in `firm.url`) as well as the API origin. The BFF forwards the browser `Origin`; without this, sign-out and other unsafe portal calls fail the CSRF origin check. | Yes |
 | `WEBAUTHN_RP_ID` | Render | Registrable domain, no scheme (for example the domain in `firm.url`) | Yes |
 | `WEBAUTHN_RP_NAME` | Render | Display name passed to the browser. Defaults to the name in `firm.ts` | No |
@@ -440,7 +441,7 @@ Phase 1 checks still apply. Add:
 - **TLS.** Unchanged. Cookies are `Secure`.
 - **Headers and CSP.** Unchanged strictness. New third-party hosts are listed explicitly.
 - **Secrets.** The encryption key, R2 secret, and Sentry DSN are only on Render (and the public Sentry DSN only if the browser SDK needs it). A dump of the environment in a build log is a failed check.
-- **MFA.** A staff user without TOTP or a passkey cannot use the portal. Clients are offered MFA; enforce it if the firm decides to. Recovery codes work and are shown once. Passkey register, sign-in, and remove work in Chrome, Safari, and Edge.
+- **MFA.** A staff user without TOTP or a passkey cannot use the portal. Clients are offered MFA; enforce it if the firm decides to. Recovery codes work and are shown once. Passkey register, sign-in, and remove work in Chrome, Safari, and Edge. Changing MFA factors requires a step-up password confirmation.
 - **Passwords and lockout.** New passwords are Argon2id, at least 12 characters. Five failed logins lock the account for 15 minutes. The lock and the unlock are in the audit log.
 - **Sessions.** Idle for 30 minutes ends the session. Logout deletes the server-side session. Login rotates it. CSRF is required on every unsafe method.
 - **Tenancy.** For each role, a scripted request for another client's id returns 404. RLS is on. A raw SQL check with a non-owner role cannot read another client's row.
