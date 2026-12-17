@@ -4,6 +4,7 @@ import { PortalShell } from "@/components/portal-shell";
 import { PortalPageHeader } from "@/components/portal-ui";
 import { PortalAppointments } from "@/components/portal-appointments";
 import { currentUser } from "@/lib/portal-session";
+import { unreadMessageCount } from "@/lib/portal-server";
 
 export const metadata: Metadata = { title: "Appointments", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -12,8 +13,9 @@ export default async function AppointmentsPage() {
   const user = await currentUser();
   if (!user) redirect("/portal/login");
   const isStaff = user.role !== "client";
+  const unread = await unreadMessageCount();
   return (
-    <PortalShell user={user}>
+    <PortalShell user={user} badges={unread ? { "/portal/messages": unread } : {}}>
       <PortalPageHeader
         eyebrow="Calendar"
         title="Appointments"
