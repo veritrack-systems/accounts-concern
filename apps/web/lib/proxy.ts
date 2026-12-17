@@ -1,10 +1,18 @@
-function clientIp(request: Request): string {
+export function clientIp(request: Request): string {
+  // Prefer the edge-set x-real-ip; otherwise trust only the last X-Forwarded-For
+  // hop, which the platform appends. Never trust a client-supplied first hop.
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+    const hops = forwarded
+      .split(",")
+      .map((hop) => hop.trim())
+      .filter((hop) => hop.length > 0);
+    const last = hops[hops.length - 1];
+    if (last) return last;
   }
-  return request.headers.get("x-real-ip")?.trim() || "0.0.0.0";
+  return "0.0.0.0";
 }
 
 export function apiBaseUrl(): string {
