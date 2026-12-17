@@ -7,13 +7,15 @@ import {
   getCsrf,
   login,
   loginWithPasskey,
+  resendVerification,
+  safeNextPath,
   verifyRecoveryCode,
   verifyTotp,
 } from "@/lib/portal-api";
 import { TextField } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 
-type Stage = "credentials" | "mfa" | "recovery" | "enrol";
+type Stage = "credentials" | "mfa" | "recovery" | "enrol" | "unverified";
 
 export function PortalSignIn() {
   const router = useRouter();
@@ -35,6 +37,11 @@ export function PortalSignIn() {
     }
   }
 
+  function destination(): string {
+    if (typeof window === "undefined") return "/portal";
+    return safeNextPath(window.location.search);
+  }
+
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -48,19 +55,34 @@ export function PortalSignIn() {
           // Password accepted but no second factor exists yet. The session can
           // reach only the enrolment endpoints, so send the user there.
           router.push("/portal/enrol");
+        } else if (result.status === "email_unverified") {
+          setStage("unverified");
         } else if (result.status === "mfa_required") {
           setMethods(result.methods ?? []);
           setStage("mfa");
         } else {
-          router.push("/portal");
+          router.push(destination());
         }
       } else if (stage === "mfa") {
         const result = await verifyTotp(code);
-        if (result.status === "ok") router.push("/portal");
-      } else {
+        if (result.status === "ok") router.push(destination());
+      } else if (stage === "recovery") {
         const result = await verifyRecoveryCode(code);
-        if (result.status === "ok") router.push("/portal");
+        if (result.status === "ok") router.push(destination());
       }
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onResend() {
+    setBusy(true);
+    setSummary(null);
+    try {
+      await resendVerification();
+      setSummary("If the address needs confirming, a new link is on its way. Check your inbox.");
     } catch (error) {
       fail(error);
     } finally {
@@ -74,10 +96,12 @@ export function PortalSignIn() {
     try {
       const result = await loginWithPasskey(email || undefined);
       if (result.status === "ok") {
-        router.push("/portal");
+        router.push(destination());
       } else if (result.status === "enrolment_required") {
         router.push("/portal/enrol");
-      } else {
+      } else if (result.status === "email_unverified") {
+        setStage("unverified");
+      } else if (result.status === "mfa_required") {
         setMethods(result.methods ?? []);
         setStage("mfa");
       }
@@ -134,23 +158,29 @@ export function PortalSignIn() {
       {stage === "mfa" ? (
         <>
           <p className="text-sm leading-relaxed text-muted">
-            Enter the six-digit code from your authenticator app.
+            {methods.includes("totp")
+              ? "Enter the six-digit code from your authenticator app."
+              : "Confirm it is you with your passkey, or use a recovery code."}
           </p>
-          <TextField
-            label="Authentication code"
-            name="code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            value={code}
-            error={errors.code}
-            onChange={(event) => setCode(event.target.value)}
-          />
-          <Button type="submit" disabled={busy} className="w-full">
-            {busy ? "Verifying…" : "Verify"}
-          </Button>
+          {methods.includes("totp") ? (
+            <TextField
+              label="Authentication code"
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={code}
+              error={errors.code}
+              onChange={(event) => setCode(event.target.value)}
+            />
+          ) : null}
+          {methods.includes("totp") ? (
+            <Button type="submit" disabled={busy} className="w-full">
+              {busy ? "Verifying…" : "Verify"}
+            </Button>
+          ) : null}
           {methods.includes("passkey") ? (
             <Button type="button" variant="outline" disabled={busy} onClick={onPasskey} className="w-full">
-              Use a passkey instead
+              Use a passkey
             </Button>
           ) : null}
           <button
@@ -162,6 +192,28 @@ export function PortalSignIn() {
             }}
           >
             Use a recovery code
+          </button>
+        </>
+      ) : null}
+
+      {stage === "unverified" ? (
+        <>
+          <p className="text-sm leading-relaxed text-muted">
+            This account is not open yet. Confirm the email address on it, then sign in again.
+            A link was sent when the account was created; if it has expired, request a new one.
+          </p>
+          <Button type="button" disabled={busy} onClick={onResend} className="w-full">
+            {busy ? "Sending…" : "Resend the confirmation link"}
+          </Button>
+          <button
+            type="button"
+            className="text-sm text-burgundy underline underline-offset-4"
+            onClick={() => {
+              setStage("credentials");
+              setCode("");
+            }}
+          >
+            Back to sign in
           </button>
         </>
       ) : null}
