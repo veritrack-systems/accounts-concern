@@ -9,10 +9,12 @@ const calendarRules = z.array(z.object({
 }));
 
 export async function getCalendarTaxRules() {
+  const secret = process.env.BFF_SHARED_SECRET?.trim();
   try {
     const response = await fetch(`${apiBaseUrl()}/api/tax-rules/`, {
       cache: "no-store",
       signal: AbortSignal.timeout(2_000),
+      ...(secret ? { headers: { "x-bff-secret": secret } } : {}),
     });
     if (!response.ok) return [];
     const parsed = calendarRules.safeParse(await response.json());
