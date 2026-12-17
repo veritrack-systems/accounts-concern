@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { PortalShell } from "@/components/portal-shell";
 import { PortalPageHeader } from "@/components/portal-ui";
 import { PortalDocuments } from "@/components/portal-documents";
-import { currentUser } from "@/lib/portal-session";
+import { capabilitiesOf, currentUser } from "@/lib/portal-session";
+import { unreadMessageCount } from "@/lib/portal-server";
 
 export const metadata: Metadata = { title: "Documents", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -11,8 +12,10 @@ export const dynamic = "force-dynamic";
 export default async function DocumentsPage() {
   const user = await currentUser();
   if (!user) redirect("/portal/login");
+  const caps = capabilitiesOf(user);
+  const unread = await unreadMessageCount();
   return (
-    <PortalShell user={user}>
+    <PortalShell user={user} badges={unread ? { "/portal/messages": unread } : {}}>
       <PortalPageHeader
         eyebrow="Files"
         title="Documents"
@@ -21,7 +24,8 @@ export default async function DocumentsPage() {
       <div className="mt-8">
         <PortalDocuments
           userClients={user.clients ?? user.client_ids.map((id) => ({ id, display_name: id }))}
-          canUpload
+          uploadClients={caps.upload_clients}
+          canVersion={user.role !== "client"}
         />
       </div>
     </PortalShell>
