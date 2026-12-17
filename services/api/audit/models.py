@@ -47,6 +47,7 @@ class AuditAction(models.TextChoices):
     CLIENT_ASSIGNMENT_CHANGED = "client.assignment_changed", "Client assignment changed"
     CLIENT_CREATED = "client.created", "Client created"
     CLIENT_UPDATED = "client.updated", "Client updated"
+    CLIENT_REQUEST_UPDATED = "client_request.updated", "Client request updated"
     DOCUMENT_UPLOADED = "document.uploaded", "Document uploaded"
     DOCUMENT_VIEWED = "document.viewed", "Document viewed"
     DOCUMENT_DOWNLOADED = "document.downloaded", "Document downloaded"
