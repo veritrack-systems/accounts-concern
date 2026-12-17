@@ -17,7 +17,7 @@ from accounts.services import (
     verify_totp,
 )
 from audit.models import AuditAction, AuditLog
-from tests.conftest import make_user
+from tests.conftest import make_mfa_user, make_user
 
 # --- password hashing and policy --------------------------------------------------
 
@@ -349,7 +349,9 @@ def test_passkey_register_finish_and_remove(api_client, client_user):
     assert AuditLog.objects.filter(action=AuditAction.PASSKEY_ADDED).exists()
 
     removed = api_client.post(
-        f"/api/auth/passkeys/{passkey.pk}/remove/", content_type="application/json"
+        f"/api/auth/passkeys/{passkey.pk}/remove/",
+        {"password": "correct-horse-battery"},
+        content_type="application/json",
     )
     assert removed.status_code == 200
     assert not Passkey.objects.filter(pk=passkey.pk).exists()
@@ -495,3 +497,316 @@ def test_csrf_endpoint_sets_a_readable_token_cookie(api_client):
     assert response.cookies["portal_csrf"].value == token
     # It must be readable by the browser so the client can echo it back.
     assert not response.cookies["portal_csrf"].get("httponly", False)
+
+
+# --- email verification gate ------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_unverified_client_can_sign_in_but_cannot_use_the_portal(api_client, client_a, membership_a):
+    """The gate used to be described in can_use_portal and enforced nowhere.
+
+    A client that never accepted an invitation holds a valid session; every
+    portal endpoint must still refuse it, and /auth/session/ must say why.
+    ``/auth/me/`` reports the signed-in identity and its portal eligibility, so
+    it stays reachable — that is how the UI knows which remedy to offer.
+    """
+    from clients.models import ClientMembership
+
+    user = User.objects.create_user(
+        "unverified@example.com", "Unverified", password="correct-horse-battery", role=Role.CLIENT
+    )
+    ClientMembership.objects.create(user=user, client=client_a)
+
+    sign_in = api_client.post(
+        "/api/auth/login/",
+        {"email": user.email, "password": "correct-horse-battery"},
+        content_type="application/json",
+    )
+    assert sign_in.status_code == 200
+    assert sign_in.json()["status"] == "email_unverified"
+    assert api_client.session.get("_auth_user_id") == str(user.pk)
+
+    session = api_client.get("/api/auth/session/")
+    assert session.json()["status"] == "email_unverified"
+    assert session.json()["user"]["is_email_verified"] is False
+
+    assert api_client.get("/api/me/").json()["can_use_portal"] is False
+
+    for path in ("/api/clients/", "/api/documents/", "/api/threads/", "/api/dashboard/"):
+        response = api_client.get(path)
+        assert response.status_code == 403, f"{path} let an unverified client through"
+
+
+@pytest.mark.django_db
+def test_verifying_the_address_opens_the_portal(api_client, client_a, membership_a):
+    user = User.objects.create_user(
+        "verify@example.com", "Verify", password="correct-horse-battery", role=Role.CLIENT
+    )
+    from clients.models import ClientMembership
+
+    ClientMembership.objects.create(user=user, client=client_a)
+    api_client.force_login(user)
+    assert api_client.get("/api/clients/").status_code == 403
+
+    raw = issue_token(user, AccountToken.Kind.VERIFY)
+    api_client.post("/api/auth/verify-email/", {"token": raw}, content_type="application/json")
+
+    user.refresh_from_db()
+    assert user.is_email_verified
+    assert api_client.get("/api/clients/").status_code == 200
+    assert AuditLog.objects.filter(action=AuditAction.EMAIL_VERIFIED).exists()
+
+
+@pytest.mark.django_db
+def test_verification_link_is_single_use(api_client, client_user):
+    raw = issue_token(client_user, AccountToken.Kind.VERIFY)
+    first = api_client.post(
+        "/api/auth/verify-email/", {"token": raw}, content_type="application/json"
+    )
+    replay = api_client.post(
+        "/api/auth/verify-email/", {"token": raw}, content_type="application/json"
+    )
+    assert first.status_code == 200
+    assert replay.status_code == 400
+
+
+@pytest.mark.django_db
+def test_resend_verification_requires_a_session_and_issues_a_token(api_client, client_user):
+    anonymous = api_client.post("/api/auth/verify-email/resend/", content_type="application/json")
+    assert anonymous.status_code in {401, 403}
+
+    client_user.email_verified_at = None
+    client_user.save(update_fields=["email_verified_at"])
+    api_client.force_login(client_user)
+    response = api_client.post("/api/auth/verify-email/resend/", content_type="application/json")
+    assert response.status_code == 200
+    assert AccountToken.objects.filter(
+        user=client_user,
+        kind=AccountToken.Kind.VERIFY,
+        used_at__isnull=True,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_resend_verification_is_a_no_op_when_already_verified(api_client, client_user):
+    api_client.force_login(client_user)
+    response = api_client.post("/api/auth/verify-email/resend/", content_type="application/json")
+    assert response.status_code == 200
+    assert not AccountToken.objects.filter(
+        user=client_user, kind=AccountToken.Kind.VERIFY
+    ).exists()
+
+
+# --- password change --------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_password_change_requires_the_current_password(api_client, client_user):
+    api_client.force_login(client_user)
+    wrong = api_client.post(
+        "/api/auth/password/change/",
+        {"current_password": "not-the-password", "new_password": "a-brand-new-password"},
+        content_type="application/json",
+    )
+    assert wrong.status_code == 400
+    client_user.refresh_from_db()
+    assert client_user.check_password("correct-horse-battery")
+
+
+@pytest.mark.django_db
+def test_password_change_sets_the_new_password_and_audits(api_client, client_user):
+    api_client.force_login(client_user)
+    response = api_client.post(
+        "/api/auth/password/change/",
+        {"current_password": "correct-horse-battery", "new_password": "a-brand-new-password"},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    client_user.refresh_from_db()
+    assert client_user.check_password("a-brand-new-password")
+    assert AuditLog.objects.filter(action=AuditAction.PASSWORD_CHANGED).exists()
+
+
+@pytest.mark.django_db
+def test_password_change_applies_the_length_policy(api_client, client_user):
+    api_client.force_login(client_user)
+    response = api_client.post(
+        "/api/auth/password/change/",
+        {"current_password": "correct-horse-battery", "new_password": "short"},
+        content_type="application/json",
+    )
+    assert response.status_code == 400
+    assert "new_password" in response.json()["errors"]
+
+
+@pytest.mark.django_db
+def test_password_change_clears_a_lockout(api_client, client_user):
+    User.objects.filter(pk=client_user.pk).update(
+        failed_attempts=4, locked_until=timezone.now() + timedelta(minutes=10)
+    )
+    api_client.force_login(client_user)
+    response = api_client.post(
+        "/api/auth/password/change/",
+        {"current_password": "correct-horse-battery", "new_password": "a-brand-new-password"},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    client_user.refresh_from_db()
+    assert client_user.locked_until is None
+    assert client_user.failed_attempts == 0
+
+
+# --- last-partner guard ------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_an_account_cannot_administer_itself(api_client, partner):
+    """Self-administration goes through the Security screen, not the team list.
+
+    The endpoint refuses every self-change, so no role, however senior, can
+    promote itself in one request.
+    """
+    api_client.force_login(partner)
+    for change in ({"is_active": False}, {"role": "manager"}, {"name": "Renamed"}):
+        response = api_client.patch(
+            f"/api/users/{partner.pk}/", change, content_type="application/json"
+        )
+        assert response.status_code == 403, change
+    partner.refresh_from_db()
+    assert partner.is_active and partner.role == Role.PARTNER
+
+
+@pytest.mark.django_db
+def test_the_last_active_partner_cannot_be_removed(api_client, partner):
+    """A partner cannot leave the practice without another administrator.
+
+    The endpoint refuses self-administration before any role logic runs, so a
+    partner cannot demote or deactivate itself. The last-partner guard in
+    UserDetailView is a second backstop: it is unreachable through this route
+    because only an active partner can manage a partner, and that actor counts
+    as the remaining active partner. These assertions pin the effective rule:
+    partner B may remove partner A, but then B cannot remove itself and A's
+    deactivated account cannot authenticate.
+    """
+    second = make_mfa_user("second.partner@example.com", role=Role.PARTNER)
+    api_client.force_login(second)
+    assert api_client.patch(
+        f"/api/users/{partner.pk}/", {"is_active": False}, content_type="application/json"
+    ).status_code == 200
+    partner.refresh_from_db()
+    assert partner.is_active is False
+
+    second.refresh_from_db()
+    assert second.is_active is True and second.role == Role.PARTNER
+    # Now `second` is the only active partner. It cannot demote itself.
+    self_demote = api_client.patch(
+        f"/api/users/{second.pk}/", {"role": "manager"}, content_type="application/json"
+    )
+    assert self_demote.status_code == 403
+    second.refresh_from_db()
+    assert second.role == Role.PARTNER
+
+    # The deactivated partner cannot authenticate and so cannot act either.
+    api_client.force_login(partner)
+    assert api_client.patch(
+        f"/api/users/{second.pk}/", {"is_active": False}, content_type="application/json"
+    ).status_code in {401, 403}
+    second.refresh_from_db()
+    assert second.is_active is True
+
+
+@pytest.mark.django_db
+def test_a_partner_may_remove_another_partner(api_client, partner):
+    """The guard protects the last one, not partners in general."""
+    second = make_user("second.partner@example.com", role=Role.PARTNER)
+    api_client.force_login(partner)
+    response = api_client.patch(
+        f"/api/users/{second.pk}/", {"is_active": False}, content_type="application/json"
+    )
+    assert response.status_code == 200
+    second.refresh_from_db()
+    assert second.is_active is False
+
+
+# --- role administration hierarchy --------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_a_staff_member_cannot_promote_another_user_to_partner(api_client, staff):
+    """The team list is open to every staff member. Without a rank check a staff
+    account could PATCH any colleague to partner in one request."""
+    target = make_user("colleague@example.com", role=Role.STAFF)
+    api_client.force_login(staff)
+    response = api_client.patch(
+        f"/api/users/{target.pk}/", {"role": "partner"}, content_type="application/json"
+    )
+    assert response.status_code == 404  # not disclosed to a peer
+    target.refresh_from_db()
+    assert target.role == Role.STAFF
+
+
+@pytest.mark.django_db
+def test_a_staff_member_cannot_deactivate_a_manager(api_client, staff, manager):
+    api_client.force_login(staff)
+    response = api_client.patch(
+        f"/api/users/{manager.pk}/", {"is_active": False}, content_type="application/json"
+    )
+    assert response.status_code == 404
+    manager.refresh_from_db()
+    assert manager.is_active is True
+
+
+@pytest.mark.django_db
+def test_a_manager_may_manage_staff_but_not_partners(api_client, manager, staff, partner):
+    api_client.force_login(manager)
+    assert api_client.patch(
+        f"/api/users/{staff.pk}/", {"is_active": False}, content_type="application/json"
+    ).status_code == 200
+    assert api_client.patch(
+        f"/api/users/{partner.pk}/", {"is_active": False}, content_type="application/json"
+    ).status_code == 404
+
+
+@pytest.mark.django_db
+def test_a_staff_member_cannot_invite_a_manager(api_client, staff):
+    """Inviting above your rank is the same escalation by another route: invite
+    a manager to an address you control, accept it, and sign in as a manager."""
+    api_client.force_login(staff)
+    response = api_client.post(
+        "/api/users/invite/",
+        {"email": "sneaky.manager@example.com", "name": "Sneaky", "role": "manager"},
+        content_type="application/json",
+    )
+    assert response.status_code == 403
+    assert not User.objects.filter(email="sneaky.manager@example.com").exists()
+
+
+@pytest.mark.django_db
+def test_a_manager_may_invite_staff_and_clients_but_not_partners(api_client, manager):
+    api_client.force_login(manager)
+    assert api_client.post(
+        "/api/users/invite/",
+        {"email": "new.staff@example.com", "name": "S", "role": "staff"},
+        content_type="application/json",
+    ).status_code == 201
+    assert api_client.post(
+        "/api/users/invite/",
+        {"email": "new.partner@example.com", "name": "P", "role": "partner"},
+        content_type="application/json",
+    ).status_code == 403
+
+
+@pytest.mark.django_db
+def test_deactivating_a_user_is_audited(api_client, partner):
+    target = make_user("leaver@example.com", role=Role.STAFF)
+    api_client.force_login(partner)
+    response = api_client.patch(
+        f"/api/users/{target.pk}/",
+        {"is_active": False},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    assert AuditLog.objects.filter(
+        action=AuditAction.USER_DEACTIVATED, object_id=target.pk
+    ).exists()
