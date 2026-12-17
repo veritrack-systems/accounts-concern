@@ -31,7 +31,8 @@ export type PortalUser = {
 export type SessionResult =
   | { status: "ok"; user: PortalUser }
   | { status: "mfa_required"; methods?: string[] }
-  | { status: "enrolment_required" };
+  | { status: "enrolment_required" }
+  | { status: "email_unverified"; user?: PortalUser };
 
 function csrfFromCookie(): string | null {
   if (typeof document === "undefined") return null;
@@ -106,8 +107,13 @@ export function getSession(): Promise<SessionResult> {
   });
 }
 
-export function login(email: string, password: string): Promise<SessionResult> {
-  return request<SessionResult & { status: "ok" | "mfa_required" | "enrolment_required" }>("auth/login/", {
+export function login(
+  email: string,
+  password: string,
+): Promise<Extract<SessionResult, { status: "ok" | "mfa_required" | "enrolment_required" | "email_unverified" }>> {
+  return request<
+    Extract<SessionResult, { status: "ok" | "mfa_required" | "enrolment_required" | "email_unverified" }>
+  >("auth/login/", {
     method: "POST",
     body: { email, password },
   });
@@ -131,6 +137,22 @@ export function requestPasswordReset(email: string): Promise<unknown> {
 
 export function confirmPasswordReset(token: string, password: string): Promise<unknown> {
   return request("auth/password/reset/confirm/", { method: "POST", body: { token, password } });
+}
+
+export function changePassword(currentPassword: string, newPassword: string): Promise<unknown> {
+  return request("auth/password/change/", {
+    method: "POST",
+    body: { current_password: currentPassword, new_password: newPassword },
+  });
+}
+
+/** Send a fresh verification link to the signed-in caller. */
+export function resendVerification(): Promise<unknown> {
+  return request("auth/verify-email/resend/", { method: "POST" });
+}
+
+export function verifyEmail(token: string): Promise<unknown> {
+  return request("auth/verify-email/", { method: "POST", body: { token } });
 }
 
 export function acceptInvite(token: string, password: string): Promise<unknown> {
@@ -240,20 +262,81 @@ export function listPasskeys(): Promise<{ passkeys: Array<{ id: string; label: s
   return request("auth/passkeys/");
 }
 
-export function removePasskey(id: string): Promise<unknown> {
-  return request(`auth/passkeys/${id}/remove/`, { method: "POST" });
+export function removePasskey(id: string, password: string): Promise<unknown> {
+  return request(`auth/passkeys/${id}/remove/`, { method: "POST", body: { password } });
 }
 
-export function regenerateRecoveryCodes(): Promise<{ recovery_codes: string[] }> {
-  return request("auth/mfa/recovery/regenerate/", { method: "POST" });
+export function regenerateRecoveryCodes(password: string): Promise<{ recovery_codes: string[] }> {
+  return request("auth/mfa/recovery/regenerate/", { method: "POST", body: { password } });
+}
+
+export function disableMfa(password: string): Promise<unknown> {
+  return request("auth/mfa/disable/", { method: "POST", body: { password } });
 }
 
 // --- portal data ----------------------------------------------------------------
 
-export type PortalClient = { id: string; display_name: string; type: string; status: string };
+export type PortalClient = {
+  id: string;
+  display_name: string;
+  type: string;
+  status: string;
+  assigned_manager?: string | null;
+  created_at?: string;
+};
 
 export function listClients(): Promise<{ clients: PortalClient[] }> {
   return request("clients/");
+}
+
+/** Partner only. Creating a client is a tenancy action. */
+export function createClient(payload: {
+  display_name: string;
+  type: string;
+  assigned_manager?: string | null;
+}): Promise<{ client: PortalClient }> {
+  return request("clients/", { method: "POST", body: payload });
+}
+
+export function updateClient(
+  id: string,
+  patch: Partial<Pick<PortalClient, "display_name" | "type" | "status" | "assigned_manager">>,
+): Promise<{ client: PortalClient }> {
+  return request(`clients/${id}/`, { method: "PATCH", body: patch });
+}
+
+export type PortalCompany = {
+  id: string;
+  client: string;
+  legal_name: string;
+  reg_no: string;
+  tin: string;
+  vat_no: string;
+  year_end: string;
+  industry: string;
+  currency: string;
+};
+
+export function listCompanies(clientId: string): Promise<{ companies: PortalCompany[] }> {
+  return request(`clients/${clientId}/companies/`);
+}
+
+export function createCompany(
+  clientId: string,
+  payload: Partial<Omit<PortalCompany, "id" | "client">> & { legal_name: string },
+): Promise<{ company: PortalCompany }> {
+  return request(`clients/${clientId}/companies/`, { method: "POST", body: payload });
+}
+
+export function updateCompany(
+  id: string,
+  patch: Partial<Omit<PortalCompany, "id" | "client">>,
+): Promise<{ company: PortalCompany }> {
+  return request(`companies/${id}/`, { method: "PATCH", body: patch });
+}
+
+export function deleteCompany(id: string): Promise<void> {
+  return request(`companies/${id}/`, { method: "DELETE" });
 }
 
 export type PortalDocument = {
@@ -318,6 +401,14 @@ export type PortalThread = {
   subject: string;
   created_at?: string;
   updated_at: string;
+  /** Messages in this thread the caller has not read. */
+  unread?: number;
+  /** One-line preview of the latest message. */
+  last_message?: {
+    body: string;
+    sender_email: string | null;
+    created_at: string;
+  } | null;
 };
 
 export function listThreads(clientId?: string): Promise<{ threads: PortalThread[] }> {
@@ -457,14 +548,26 @@ export type DocumentRequest = {
   id: string;
   client: string;
   title: string;
+  description?: string;
   due_date: string | null;
   status: string;
-  items: Array<{ id: string; label: string; fulfilled: boolean }>;
+  items: Array<{ id: string; label: string; fulfilled: boolean; document?: string | null }>;
 };
 
 export function listDocumentRequests(clientId?: string): Promise<{ requests: DocumentRequest[] }> {
   const query = clientId ? `?client=${clientId}` : "";
   return request(`document-requests/${query}`);
+}
+
+/** Attach an uploaded document to a checklist item and tick it off. */
+export function fulfilRequestItem(
+  itemId: string,
+  documentId: string,
+): Promise<{ status: string; item: { id: string; fulfilled: boolean } }> {
+  return request(`document-requests/items/${itemId}/fulfil/`, {
+    method: "POST",
+    body: { document: documentId },
+  });
 }
 
 // --- user management ------------------------------------------------------------
@@ -523,4 +626,49 @@ export function listMemberships(clientId?: string): Promise<{ memberships: Porta
 
 export function grantMembership(userId: string, clientId: string): Promise<{ membership: PortalMembership }> {
   return request("memberships/", { method: "POST", body: { user: userId, client: clientId } });
+}
+
+export function updateMembership(
+  id: string,
+  patch: { can_upload?: boolean; can_message?: boolean },
+): Promise<{ membership: PortalMembership }> {
+  return request(`memberships/${id}/`, { method: "PATCH", body: patch });
+}
+
+export function revokeMembership(id: string): Promise<void> {
+  return request(`memberships/${id}/`, { method: "DELETE" });
+}
+
+export type PortalAssignment = {
+  id: string;
+  user: string;
+  client: string;
+  email: string;
+  name: string;
+  client_name: string;
+};
+
+export function listAssignments(): Promise<{ assignments: PortalAssignment[] }> {
+  return request("assignments/");
+}
+
+/** Partner or manager: give a staff member access to one client. */
+export function assignStaff(userId: string, clientId: string): Promise<{ assignment: PortalAssignment }> {
+  return request("assignments/", { method: "POST", body: { user: userId, client: clientId } });
+}
+
+export function unassignStaff(id: string): Promise<void> {
+  return request(`assignments/${id}/`, { method: "DELETE" });
+}
+
+/** Only allow same-origin portal paths as a post-login destination. */
+export function safeNextPath(search: string): string {
+  const next = new URLSearchParams(search).get("next");
+  if (!next) return "/portal";
+  if (!next.startsWith("/portal")) return "/portal";
+  if (next.startsWith("//") || next.includes("\\") || next.includes("://")) return "/portal";
+  if (!next.startsWith("/portal/") && next !== "/portal") return "/portal";
+  if (/[\x00-\x1f\x7f]/.test(next)) return "/portal";
+  if (next === "/portal/login" || next.startsWith("/portal/login?")) return "/portal";
+  return next;
 }
