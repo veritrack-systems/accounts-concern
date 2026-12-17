@@ -7,10 +7,14 @@ returns 404, never 403, so an attacker cannot confirm an object exists.
 
 from __future__ import annotations
 
+import contextlib
+
+from django.db import connection, transaction
 from django.db.models import Q, QuerySet
 from rest_framework import permissions
 
 from accounts.models import Role, User
+from config.middleware import set_rls_context
 
 
 def clients_for_user(user: User) -> QuerySet:
@@ -74,6 +78,54 @@ def scope_to_user(queryset: QuerySet, user: User, *, field: str = "client") -> Q
     return queryset.filter(**{f"{field}__in": clients_for_user(user)})
 
 
+@contextlib.contextmanager
+def rls_scope(user: User):
+    """Resolve client-scoped session data with the authenticated user's RLS context."""
+    if connection.vendor != "postgresql":
+        yield
+        return
+
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT coalesce(current_setting('app.user_id', true), ''), "
+                "coalesce(current_setting('app.client_ids', true), '')"
+            )
+            previous = cursor.fetchone() or ("", "")
+        try:
+            set_rls_context(user, [])
+            client_ids = [
+                str(client_id) for client_id in clients_for_user(user).values_list("pk", flat=True)
+            ]
+            set_rls_context(user, client_ids)
+            yield
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT set_config('app.user_id', %s, true), "
+                    "set_config('app.client_ids', %s, true)",
+                    [previous[0] or "", previous[1] or ""],
+                )
+
+
+class RlsSessionMiddleware:
+    """Set and restore the PostgreSQL row-level-security session scope."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        user = getattr(request, "user", None)
+        if (
+            user is None
+            or not getattr(user, "is_authenticated", False)
+            or not getattr(user, "is_active", False)
+        ):
+            return self.get_response(request)
+        with rls_scope(user):
+            return self.get_response(request)
+
+
 def require_mfa(user: User) -> bool:
     """Staff cannot use the portal without a second factor."""
     if user.role == Role.CLIENT:
@@ -90,14 +142,16 @@ class IsAuthenticatedAndActive(permissions.BasePermission):
 
 
 class PortalPermission(IsAuthenticatedAndActive):
-    """Authenticated, active, and (for staff) MFA-enrolled."""
+    """Require the same portal eligibility check as the session endpoint."""
 
-    message = "A second factor is required before you can use the portal."
+    message = "The portal is not available for this account yet."
 
     def has_permission(self, request, view):
         if not super().has_permission(request, view):
             return False
-        return require_mfa(request.user)
+        from accounts.auth import can_use_portal
+
+        return can_use_portal(request.user)
 
 
 class StaffPermission(PortalPermission):

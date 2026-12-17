@@ -5,27 +5,31 @@ with HTTP 400, which looks like a healthy deploy. These tests pin the forms
 that Django rejects at request time to a build-time failure instead.
 """
 
+import base64
+
 import pytest
 
 from config.checks import assert_production_settings
+
+TEST_ENCRYPTION_KEY = base64.urlsafe_b64encode(bytes([1]) * 32).decode()
 
 
 def production_env(**overrides: str | None) -> dict[str, str]:
     env = {
         "DJANGO_SECRET_KEY": "x" * 40,
-        "ALLOWED_HOSTS": "accounts-concern.onrender.com",
+        "ALLOWED_HOSTS": "api.invalid",
         "DATABASE_URL": "postgres://db.invalid/app",
         "TURNSTILE_SECRET_KEY": "real-secret-from-the-host",
         "BFF_SHARED_SECRET": "x" * 32,
-        "FIELD_ENCRYPTION_KEY": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "FIELD_ENCRYPTION_KEY": TEST_ENCRYPTION_KEY,
         "R2_BUCKET": "private-documents",
         "R2_ENDPOINT_URL": "https://account.r2.cloudflarestorage.com",
         "R2_ACCESS_KEY_ID": "access-key-id",
         "R2_SECRET_ACCESS_KEY": "secret-access-key",
-        "WEBAUTHN_RP_ID": "portal.example.test",
-        "WEBAUTHN_ORIGINS": "https://portal.example.test",
+        "WEBAUTHN_RP_ID": "portal.invalid",
+        "WEBAUTHN_ORIGINS": "https://portal.invalid",
         "ADMIN_URL": "manage-internal/",
-        "PORTAL_BASE_URL": "https://portal.example.test",
+        "PORTAL_BASE_URL": "https://portal.invalid",
         "RESEND_API_KEY": "re_test_key",
         "DEFAULT_FROM_EMAIL": "website@example.com",
     }
@@ -40,12 +44,12 @@ def production_env(**overrides: str | None) -> dict[str, str]:
 @pytest.mark.parametrize(
     "hosts",
     [
-        "accounts-concern.onrender.com",
-        "www.acconcern.com,accounts-concern.onrender.com",
+        "api.invalid",
+        "www.practice.invalid,api.invalid",
         ".onrender.com",
         "localhost",
         "127.0.0.1",
-        "acconcern-com.onrender.com",
+        "api.hosting.invalid",
     ],
 )
 def test_accepts_valid_hosts(hosts):
@@ -55,15 +59,15 @@ def test_accepts_valid_hosts(hosts):
 @pytest.mark.parametrize(
     ("hosts", "message"),
     [
-        ("https://accounts-concern.onrender.com", "scheme"),
-        ("http://www.acconcern.com", "scheme"),
-        ("accounts-concern.onrender.com/", "path"),
-        ("www.acconcern.com/portal", "path"),
-        ("accounts-concern.onrender.com:10000", "port"),
-        ("www.acconcern.com:443", "port"),
-        ("accounts-concern.onrender.com,", "empty entry"),
-        (",www.acconcern.com", "empty entry"),
-        ("www.acconcern.com,,accounts-concern.onrender.com", "empty entry"),
+        ("https://api.invalid", "scheme"),
+        ("http://www.practice.invalid", "scheme"),
+        ("api.invalid/", "path"),
+        ("www.practice.invalid/portal", "path"),
+        ("api.invalid:10000", "port"),
+        ("www.practice.invalid:443", "port"),
+        ("api.invalid,", "empty entry"),
+        (",www.practice.invalid", "empty entry"),
+        ("www.practice.invalid,,api.invalid", "empty entry"),
         ("   ", "Set ALLOWED_HOSTS"),
         ("", "Set ALLOWED_HOSTS"),
         ("_bad_host.com", "not a valid hostname"),
@@ -80,9 +84,9 @@ def test_rejects_forms_django_would_answer_with_400(hosts, message):
 def test_rejection_names_the_offending_entry():
     with pytest.raises(RuntimeError) as raised:
         assert_production_settings(
-            production_env(ALLOWED_HOSTS="https://accounts-concern.onrender.com")
+            production_env(ALLOWED_HOSTS="https://api.invalid")
         )
-    assert "accounts-concern.onrender.com" in str(raised.value)
+    assert "api.invalid" in str(raised.value)
 
 
 def test_rejects_the_published_development_encryption_key():
@@ -139,4 +143,4 @@ def test_rejects_a_portal_base_url_that_would_break_email_links(value, message):
 
 
 def test_accepts_a_public_https_portal_base_url():
-    assert_production_settings(production_env(PORTAL_BASE_URL="https://www.acconcern.com"))
+    assert_production_settings(production_env(PORTAL_BASE_URL="https://www.practice.invalid"))
