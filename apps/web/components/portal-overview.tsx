@@ -194,7 +194,7 @@ function ClientHome({ data }: { data: ClientDashboard }) {
               title="Requests"
               description="What the practice is waiting on"
               action={
-                <Link href="/portal/requests" className="flex items-center gap-1 text-sm font-semibold text-burgundy">
+                <Link prefetch={false} href="/portal/requests" className="flex items-center gap-1 text-sm font-semibold text-burgundy">
                   View all <ArrowRight className="size-3.5" aria-hidden="true" />
                 </Link>
               }
@@ -221,7 +221,7 @@ function ClientHome({ data }: { data: ClientDashboard }) {
               title="Messages"
               description={data.unread_messages ? `${data.unread_messages} unread` : undefined}
               action={
-                <Link href="/portal/messages" className="flex items-center gap-1 text-sm font-semibold text-burgundy">
+                <Link prefetch={false} href="/portal/messages" className="flex items-center gap-1 text-sm font-semibold text-burgundy">
                   Open <ArrowRight className="size-3.5" aria-hidden="true" />
                 </Link>
               }
@@ -232,7 +232,7 @@ function ClientHome({ data }: { data: ClientDashboard }) {
               <ul className="divide-y divide-line">
                 {data.threads.map((item) => (
                   <li key={item.id} className="px-5 py-3">
-                    <Link href="/portal/messages" className="group block">
+                    <Link prefetch={false} href="/portal/messages" className="group block">
                       <p className="truncate text-sm font-medium text-midnight group-hover:text-burgundy">
                         {item.subject}
                       </p>
@@ -250,7 +250,7 @@ function ClientHome({ data }: { data: ClientDashboard }) {
             <PanelHeader
               title="Recent documents"
               action={
-                <Link href="/portal/documents" className="flex items-center gap-1 text-sm font-semibold text-burgundy">
+                <Link prefetch={false} href="/portal/documents" className="flex items-center gap-1 text-sm font-semibold text-burgundy">
                   View all <ArrowRight className="size-3.5" aria-hidden="true" />
                 </Link>
               }
@@ -278,7 +278,7 @@ function ClientHome({ data }: { data: ClientDashboard }) {
             <PanelHeader
               title="Upcoming appointments"
               action={
-                <Link href="/portal/appointments" className="flex items-center gap-1 text-sm font-semibold text-burgundy">
+                <Link prefetch={false} href="/portal/appointments" className="flex items-center gap-1 text-sm font-semibold text-burgundy">
                   Book <ArrowRight className="size-3.5" aria-hidden="true" />
                 </Link>
               }
@@ -325,7 +325,7 @@ function StaffHome({ data }: { data: StaffDashboard }) {
         <PanelHeader
           title="Upcoming appointments"
           action={
-            <Link href="/portal/appointments" className="flex items-center gap-1 text-sm font-semibold text-burgundy">
+            <Link prefetch={false} href="/portal/appointments" className="flex items-center gap-1 text-sm font-semibold text-burgundy">
               Manage <ArrowRight className="size-3.5" aria-hidden="true" />
             </Link>
           }
