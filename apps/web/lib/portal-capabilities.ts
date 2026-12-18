@@ -33,6 +33,8 @@ export type SessionUser = {
   is_email_verified: boolean;
   client_ids: string[];
   clients?: Array<{ id: string; display_name: string }>;
+  /** Unread messages across the caller's threads, computed by the session endpoint. */
+  unread_messages?: number;
   capabilities?: PortalCapabilities;
 };
 

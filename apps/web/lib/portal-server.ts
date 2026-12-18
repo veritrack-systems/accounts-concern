@@ -27,7 +27,7 @@ export async function portalGet<T>(path: string): Promise<T | null> {
         ...(secret ? { "x-bff-secret": secret } : {}),
       },
       cache: "no-store",
-      signal: AbortSignal.timeout(5_000),
+      signal: AbortSignal.timeout(8_000),
     });
     if (!response.ok) return null;
     return (await response.json()) as T;
@@ -36,7 +36,13 @@ export async function portalGet<T>(path: string): Promise<T | null> {
   }
 }
 
-/** Unread message total for the navigation badge. */
+/**
+ * Unread message total for the navigation badge.
+ *
+ * Pages should prefer `user.unread_messages` from the session payload (one API
+ * call per render). This helper is kept for callers that have no session user,
+ * and still falls back to the thread list.
+ */
 export async function unreadMessageCount(): Promise<number> {
   const data = await portalGet<{ threads: PortalThreadSummary[] }>("threads/");
   if (!data) return 0;
