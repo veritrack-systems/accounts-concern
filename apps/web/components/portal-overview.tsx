@@ -118,6 +118,7 @@ function AttentionStrip({
                 <span className="text-midnight">{item.title}</span>
                 <DueBadge due={item.due} />
                 <Link
+                  prefetch={false}
                   href={item.href}
                   className="text-xs font-semibold text-burgundy underline underline-offset-4"
                 >
@@ -178,6 +179,7 @@ function ClientHome({ data }: { data: ClientDashboard }) {
           description="When the practice requests documents or messages you, it appears here. You can upload a file at any time."
           action={
             <Link
+              prefetch={false}
               href="/portal/documents"
               className="inline-flex min-h-11 items-center rounded-sm bg-burgundy px-5 text-sm font-semibold text-white"
             >
@@ -364,6 +366,7 @@ function QuickLink({
 }) {
   return (
     <Link
+      prefetch={false}
       href={href}
       className="group rounded-xl border border-line bg-white p-5 transition-colors hover:border-burgundy/30"
     >
