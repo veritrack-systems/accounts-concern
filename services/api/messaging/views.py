@@ -7,7 +7,8 @@ import re
 from django.conf import settings
 from django.core.mail import EmailMessage
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.http import Http404
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -86,6 +87,10 @@ class ThreadSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_unread(self, obj) -> int:
+        # The list view annotates the count in one query. Fall back to a live
+        # count for single-thread responses from other views.
+        if hasattr(obj, "unread_count"):
+            return obj.unread_count
         user = self.context.get("user")
         if user is None or not user.is_authenticated:
             return 0
@@ -97,6 +102,14 @@ class ThreadSerializer(serializers.ModelSerializer):
         )
 
     def get_last_message(self, obj) -> dict | None:
+        if hasattr(obj, "last_body"):
+            if obj.last_body is None:
+                return None
+            return {
+                "body": obj.last_body[:140],
+                "sender_email": obj.last_sender_email,
+                "created_at": obj.last_created_at,
+            }
         last = obj.messages.select_related("sender").order_by("-created_at").first()
         if last is None:
             return None
@@ -118,9 +131,27 @@ class ThreadListView(APIView):
         client_id = request.query_params.get("client")
         if client_id:
             queryset = queryset.filter(client_id=client_id)
-        threads = queryset.prefetch_related("messages")
+        # The sidebar badge asks for this list on every portal page render, so
+        # keep it to one query: annotate the unread count and the latest-message
+        # preview instead of a query per thread (and without prefetching every
+        # message body on up to 200 threads).
+        latest = Message.objects.filter(thread=OuterRef("pk")).order_by("-created_at")
+        unread = (
+            Message.objects.filter(thread=OuterRef("pk"))
+            .exclude(sender=request.user)
+            .exclude(receipts__user=request.user)
+            .values("thread")
+            .annotate(total=Count("pk"))
+            .values("total")
+        )
+        threads = queryset.annotate(
+            unread_count=Coalesce(Subquery(unread), 0),
+            last_body=Subquery(latest.values("body")[:1]),
+            last_sender_email=Subquery(latest.values("sender__email")[:1]),
+            last_created_at=Subquery(latest.values("created_at")[:1]),
+        )[:200]
         payload = ThreadSerializer(
-            threads[:200], many=True, context={"user": request.user}
+            threads, many=True, context={"user": request.user}
         ).data
         return Response({"threads": payload})
 

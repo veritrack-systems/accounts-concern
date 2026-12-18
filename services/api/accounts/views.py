@@ -150,6 +150,33 @@ class MfaThrottle(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
 
+def _set_portal_csrf_cookie(request, response: Response) -> Response:
+    """Keep the JS-readable ``portal_csrf`` cookie aligned with the Django CSRF secret.
+
+    ``django_login()`` rotates the CSRF secret (``rotate_token``). The new secret
+    goes into the HttpOnly ``portal_csrftoken`` cookie, but the separate
+    ``portal_csrf`` cookie is only written by ``GET /auth/csrf/``. After sign-in
+    it therefore still held the pre-login token, so the portal client echoed a
+    stale ``X-CSRFToken`` and the next unsafe request — sign-out included —
+    failed with 403 until the page fetched a fresh token. Writing the rotated
+    token here closes that gap.
+    """
+    from django.conf import settings
+    from django.middleware.csrf import get_token
+
+    token = get_token(request)
+    response.set_cookie(
+        "portal_csrf",
+        token,
+        secure=not settings.DEBUG,
+        samesite="Lax",
+        httponly=False,
+        path="/",
+        max_age=settings.SESSION_COOKIE_AGE,
+    )
+    return response
+
+
 def _user_payload(user: User) -> dict:
     """The session payload the portal shell and pages shape themselves around.
 
@@ -188,6 +215,19 @@ def _user_payload(user: User) -> dict:
             {"id": str(pk), "display_name": name}
             for pk, name in visible.values_list("id", "display_name")
         ]
+        # The shell shows an unread badge on every portal page. Computing the
+        # count here means the Next.js server needs a single API call per page
+        # render instead of a second whole thread-list fetch (which serialised
+        # up to 200 threads and their messages).
+        from messaging.models import Message
+        from messaging.views import visible_threads
+
+        unread_messages = (
+            Message.objects.filter(thread__in=visible_threads(user))
+            .exclude(sender=user)
+            .exclude(receipts__user=user)
+            .count()
+        )
 
     return {
         "id": str(user.pk),
@@ -198,6 +238,7 @@ def _user_payload(user: User) -> dict:
         "is_email_verified": user.is_email_verified,
         "client_ids": client_ids,
         "clients": clients,
+        "unread_messages": unread_messages,
         "capabilities": {
             # Administration.
             "manage_team": is_staff,
@@ -247,9 +288,13 @@ class LoginView(APIView):
         # portal. The UI shows the resend option on this status.
         reason = portal_block_reason(user)
         if reason is not None:
-            return Response({"status": reason, "user": _user_payload(user)}, status=200)
+            return _set_portal_csrf_cookie(
+                request, Response({"status": reason, "user": _user_payload(user)}, status=200)
+            )
 
-        return Response({"status": "ok", "user": _user_payload(user)})
+        return _set_portal_csrf_cookie(
+            request, Response({"status": "ok", "user": _user_payload(user)})
+        )
 
 
 class LogoutView(APIView):
@@ -354,7 +399,9 @@ class TotpVerifyView(APIView):
             object_id=user.pk,
             metadata={"method": "totp"},
         )
-        return Response({"status": "ok", "user": _user_payload(user)})
+        return _set_portal_csrf_cookie(
+            request, Response({"status": "ok", "user": _user_payload(user)})
+        )
 
 
 class RecoveryVerifyView(APIView):
@@ -388,7 +435,10 @@ class RecoveryVerifyView(APIView):
             object_id=user.pk,
         )
         remaining = user.recovery_codes.filter(used_at__isnull=True).count()
-        return Response({"status": "ok", "user": _user_payload(user), "remaining": remaining})
+        return _set_portal_csrf_cookie(
+            request,
+            Response({"status": "ok", "user": _user_payload(user), "remaining": remaining}),
+        )
 
 
 def _challenge_user(request) -> User | None:
@@ -477,7 +527,9 @@ class PasskeyLoginFinishView(APIView):
             object_type="user",
             object_id=user.pk,
         )
-        return Response({"status": "ok", "user": _user_payload(user)})
+        return _set_portal_csrf_cookie(
+            request, Response({"status": "ok", "user": _user_payload(user)})
+        )
 
 
 class PasskeyRegisterStartView(APIView):
@@ -521,7 +573,9 @@ class PasskeyRegisterFinishView(APIView):
         # A first passkey is a second factor, so it also completes bootstrap.
         user.refresh_mfa_enabled()
         _finish_enrolment(request, user)
-        return Response({"status": "ok", "id": str(passkey.pk)}, status=201)
+        return _set_portal_csrf_cookie(
+            request, Response({"status": "ok", "id": str(passkey.pk)}, status=201)
+        )
 
 
 class PasskeyListView(APIView):
@@ -628,7 +682,9 @@ class TotpEnrollConfirmView(APIView):
         )
         # Enrolment is complete: promote the bootstrap session to a real one.
         _finish_enrolment(request, user)
-        return Response({"status": "ok", "recovery_codes": recovery}, status=201)
+        return _set_portal_csrf_cookie(
+            request, Response({"status": "ok", "recovery_codes": recovery}, status=201)
+        )
 
 
 class RecoveryRegenerateView(APIView):

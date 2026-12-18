@@ -499,6 +499,76 @@ def test_csrf_endpoint_sets_a_readable_token_cookie(api_client):
     assert not response.cookies["portal_csrf"].get("httponly", False)
 
 
+@pytest.mark.django_db
+def test_display_name_email_and_verification_status_come_from_login_and_session(api_client, client_user):
+    """The session payload carries the user fields every page header needs."""
+    response = api_client.post(
+        "/api/auth/login/",
+        {"email": client_user.email, "password": "correct-horse-battery"},
+        content_type="application/json",
+    )
+    payload = response.json()["user"]
+    assert payload["email"] == client_user.email
+    assert payload["name"] == client_user.name
+    assert payload["is_email_verified"] is True
+    assert "unread_messages" in payload
+
+
+@pytest.mark.django_db
+def test_session_payload_carries_the_unread_message_count(
+    api_client, client_user, staff, staff_assigned, client_a, membership_a
+):
+    """The shell badge reads this field, so every portal page render needs one
+    API call rather than two (session + full thread list)."""
+    from messaging.models import Message, Thread
+
+    thread = Thread.objects.create(client=client_a, subject="Badge")
+    thread.participants.add(client_user, staff)
+    Message.objects.create(thread=thread, sender=staff, body="One")
+    Message.objects.create(thread=thread, sender=staff, body="Two")
+    Message.objects.create(thread=thread, sender=client_user, body="Mine")
+
+    api_client.force_login(client_user)
+    assert api_client.get("/api/auth/session/").json()["user"]["unread_messages"] == 2
+    api_client.get(f"/api/threads/{thread.pk}/")
+    assert api_client.get("/api/auth/session/").json()["user"]["unread_messages"] == 0
+
+
+@pytest.mark.django_db
+def test_login_issues_a_readable_csrf_token_that_stays_valid_for_logout(client_user):
+    """Sign-in rotates the CSRF secret. The JS-readable portal_csrf cookie must
+    carry the rotated token, or the client echoes the stale one and the next
+    unsafe request (sign-out) fails with 403."""
+    from django.conf import settings
+    from django.middleware.csrf import _get_new_csrf_string
+    from django.test import Client
+
+    browser = Client(enforce_csrf_checks=True)
+    stale = _get_new_csrf_string()
+    browser.cookies[settings.CSRF_COOKIE_NAME] = stale
+    browser.cookies["portal_csrf"] = "0" * 32
+
+    login_response = browser.post(
+        "/api/auth/login/",
+        {"email": client_user.email, "password": "correct-horse-battery"},
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN="0" * 32,
+    )
+    assert login_response.status_code == 200
+    rotated = login_response.cookies["portal_csrf"].value
+    assert rotated
+    assert rotated != "0" * 32
+    assert not login_response.cookies["portal_csrf"].get("httponly", False)
+
+    # Echoing the rotated token lets the client sign itself out.
+    out = browser.post(
+        "/api/auth/logout/",
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=rotated,
+    )
+    assert out.status_code == 200
+
+
 # --- email verification gate ------------------------------------------------------
 
 
