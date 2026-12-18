@@ -128,3 +128,38 @@ def test_thread_list_carries_a_preview(
     rows = api_client.get("/api/threads/").json()["threads"]
     assert rows[0]["last_message"]["body"] == "The latest line"
     assert rows[0]["last_message"]["sender_email"] == staff.email
+
+
+@pytest.mark.django_db
+def test_thread_list_query_count_does_not_grow_with_threads(
+    api_client, client_user, staff, staff_assigned, client_a, membership_a
+):
+    """The sidebar badge calls this endpoint on every portal render, so the
+    list must keep a fixed query budget no matter how many threads exist."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    def make_thread(index: int) -> Thread:
+        thread = Thread.objects.create(client=client_a, subject=f"Thread {index}")
+        thread.participants.add(client_user, staff)
+        Message.objects.create(thread=thread, sender=staff, body=f"Hello {index}")
+        return thread
+
+    make_thread(0)
+    api_client.force_login(client_user)
+    with CaptureQueriesContext(connection) as one:
+        first = api_client.get("/api/threads/")
+    assert first.status_code == 200
+    assert len(first.json()["threads"]) == 1
+
+    for index in range(1, 7):
+        make_thread(index)
+    with CaptureQueriesContext(connection) as many:
+        response = api_client.get("/api/threads/")
+    assert response.status_code == 200
+    rows = response.json()["threads"]
+    assert len(rows) == 7
+    assert all(row["unread"] == 1 for row in rows)
+    assert len(many) == len(one), (
+        f"query count grew from {len(one)} to {len(many)} as threads increased"
+    )
