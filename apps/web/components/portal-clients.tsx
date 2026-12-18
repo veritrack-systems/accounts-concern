@@ -143,6 +143,7 @@ export function PortalClients({ canCreate }: { canCreate: boolean }) {
             {filtered.map((client) => (
               <li key={client.id}>
                 <Link
+                  prefetch={false}
                   href={`/portal/clients/${client.id}`}
                   className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-parchment/50"
                 >

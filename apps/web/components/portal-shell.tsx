@@ -78,6 +78,7 @@ function NavList({
         return (
           <li key={item.href}>
             <Link
+              prefetch={false}
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={
@@ -144,7 +145,7 @@ export function PortalShell({
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <Link href="/portal" className="flex items-center gap-3 border-b border-line px-5 py-5 pr-12">
+      <Link href="/portal" prefetch={false} className="flex items-center gap-3 border-b border-line px-5 py-5 pr-12">
         <span className="grid size-9 place-items-center rounded bg-burgundy font-serif text-sm text-white">
           AC
         </span>
@@ -175,6 +176,7 @@ export function PortalShell({
       <div className="border-t border-line p-3">
         <Link
           href="/portal/settings"
+          prefetch={false}
           aria-current={isActive(pathname, "/portal/settings") ? "page" : undefined}
           className={
             isActive(pathname, "/portal/settings")

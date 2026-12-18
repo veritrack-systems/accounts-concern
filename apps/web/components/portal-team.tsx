@@ -455,6 +455,7 @@ export function PortalTeam({
                 <li key={client.id} className="px-5 py-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Link
+                      prefetch={false}
                       href={`/portal/clients/${client.id}`}
                       className="font-medium text-midnight underline-offset-4 hover:text-burgundy hover:underline"
                     >
@@ -529,6 +530,7 @@ export function PortalTeam({
               <li key={client.id} className="px-5 py-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Link
+                    prefetch={false}
                     href={`/portal/clients/${client.id}`}
                     className="font-medium text-midnight underline-offset-4 hover:text-burgundy hover:underline"
                   >
