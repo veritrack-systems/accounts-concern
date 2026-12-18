@@ -150,6 +150,33 @@ class MfaThrottle(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
 
+def _set_portal_csrf_cookie(request, response: Response) -> Response:
+    """Keep the JS-readable ``portal_csrf`` cookie aligned with the Django CSRF secret.
+
+    ``django_login()`` rotates the CSRF secret (``rotate_token``). The new secret
+    goes into the HttpOnly ``portal_csrftoken`` cookie, but the separate
+    ``portal_csrf`` cookie is only written by ``GET /auth/csrf/``. After sign-in
+    it therefore still held the pre-login token, so the portal client echoed a
+    stale ``X-CSRFToken`` and the next unsafe request — sign-out included —
+    failed with 403 until the page fetched a fresh token. Writing the rotated
+    token here closes that gap.
+    """
+    from django.conf import settings
+    from django.middleware.csrf import get_token
+
+    token = get_token(request)
+    response.set_cookie(
+        "portal_csrf",
+        token,
+        secure=not settings.DEBUG,
+        samesite="Lax",
+        httponly=False,
+        path="/",
+        max_age=settings.SESSION_COOKIE_AGE,
+    )
+    return response
+
+
 def _user_payload(user: User) -> dict:
     """The session payload the portal shell and pages shape themselves around.
 
@@ -247,9 +274,13 @@ class LoginView(APIView):
         # portal. The UI shows the resend option on this status.
         reason = portal_block_reason(user)
         if reason is not None:
-            return Response({"status": reason, "user": _user_payload(user)}, status=200)
+            return _set_portal_csrf_cookie(
+                request, Response({"status": reason, "user": _user_payload(user)}, status=200)
+            )
 
-        return Response({"status": "ok", "user": _user_payload(user)})
+        return _set_portal_csrf_cookie(
+            request, Response({"status": "ok", "user": _user_payload(user)})
+        )
 
 
 class LogoutView(APIView):
