@@ -4,7 +4,6 @@ import { PortalShell } from "@/components/portal-shell";
 import { PortalPageHeader } from "@/components/portal-ui";
 import { PortalTeam } from "@/components/portal-team";
 import { capabilitiesOf, currentUser } from "@/lib/portal-session";
-import { unreadMessageCount } from "@/lib/portal-server";
 
 export const metadata: Metadata = { title: "Team", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -15,7 +14,8 @@ export default async function TeamPage() {
   const caps = capabilitiesOf(user);
   // Not a staff member: this screen is not theirs and they never see the link.
   if (!caps.manage_team) redirect("/portal");
-  const unread = await unreadMessageCount();
+  // Computed by the session endpoint: one API call per render instead of two.
+  const unread = user.unread_messages ?? 0;
   return (
     <PortalShell user={user} badges={unread ? { "/portal/messages": unread } : {}}>
       <PortalPageHeader
