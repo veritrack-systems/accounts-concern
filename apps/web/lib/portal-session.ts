@@ -17,27 +17,50 @@ export type SessionState =
   | { status: "anonymous" };
 
 /**
+ * The API could not be reached or returned an unexpected failure. This is NOT
+ * "not signed in": redirecting to /portal/login on a timeout makes a slow API
+ * look like a logout, so pages surface this as a retryable error instead.
+ */
+export class SessionUnavailableError extends Error {
+  constructor() {
+    super("The portal API could not be reached.");
+    this.name = "SessionUnavailableError";
+  }
+}
+
+/**
  * Server-side session lookup for portal pages. Never trusts a client value.
  *
  * Only ``status: "ok"`` yields a user in `currentUser()`. Callers that need to
  * distinguish `email_unverified` (settings resend link) or `enrolment_required`
  * (enrolment page) should use `sessionState()`.
+ *
+ * Throws `SessionUnavailableError` when the API times out or fails, instead of
+ * reporting `anonymous` — see the class comment.
  */
 export async function sessionState(): Promise<SessionState> {
   const base = process.env.API_URL?.trim().replace(/\/$/, "") || "http://127.0.0.1:8000";
   const cookie = (await cookies()).toString();
   const secret = process.env.BFF_SHARED_SECRET?.trim();
+  let response: Response;
   try {
-    const response = await fetch(`${base}/api/auth/session/`, {
+    response = await fetch(`${base}/api/auth/session/`, {
       headers: {
         accept: "application/json",
         cookie,
         ...(secret ? { "x-bff-secret": secret } : {}),
       },
       cache: "no-store",
-      signal: AbortSignal.timeout(5_000),
+      signal: AbortSignal.timeout(8_000),
     });
-    if (!response.ok) return { status: "anonymous" };
+  } catch {
+    throw new SessionUnavailableError();
+  }
+  // 401 is the API saying "no session"; anything else non-2xx (5xx, a 403 from
+  // a misconfigured BFF secret, a gateway error) is an outage, not a sign-out.
+  if (response.status === 401 || response.status === 403) return { status: "anonymous" };
+  if (!response.ok) throw new SessionUnavailableError();
+  try {
     const payload = (await response.json()) as {
       status?: string;
       user?: SessionUser;
@@ -55,7 +78,7 @@ export async function sessionState(): Promise<SessionState> {
         return { status: "anonymous" };
     }
   } catch {
-    return { status: "anonymous" };
+    throw new SessionUnavailableError();
   }
 }
 
