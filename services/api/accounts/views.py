@@ -215,6 +215,20 @@ def _user_payload(user: User) -> dict:
             {"id": str(pk), "display_name": name}
             for pk, name in visible.values_list("id", "display_name")
         ]
+        # The shell shows an unread badge on every portal page. Computing the
+        # count here means the Next.js server needs a single API call per page
+        # render instead of a second whole thread-list fetch (which serialised
+        # up to 200 threads and their messages).
+        from messaging.models import Message
+        from messaging.views import visible_threads
+
+        unread_messages = (
+            Message.objects.filter(thread__in=visible_threads(user))
+            .exclude(sender=user)
+            .exclude(receipts__user=user)
+            .count()
+        )
+
     return {
         "id": str(user.pk),
         "email": user.email,
@@ -224,6 +238,7 @@ def _user_payload(user: User) -> dict:
         "is_email_verified": user.is_email_verified,
         "client_ids": client_ids,
         "clients": clients,
+        "unread_messages": unread_messages,
         "capabilities": {
             # Administration.
             "manage_team": is_staff,
