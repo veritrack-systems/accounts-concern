@@ -215,7 +215,6 @@ def _user_payload(user: User) -> dict:
             {"id": str(pk), "display_name": name}
             for pk, name in visible.values_list("id", "display_name")
         ]
-
     return {
         "id": str(user.pk),
         "email": user.email,
@@ -385,7 +384,9 @@ class TotpVerifyView(APIView):
             object_id=user.pk,
             metadata={"method": "totp"},
         )
-        return Response({"status": "ok", "user": _user_payload(user)})
+        return _set_portal_csrf_cookie(
+            request, Response({"status": "ok", "user": _user_payload(user)})
+        )
 
 
 class RecoveryVerifyView(APIView):
@@ -419,7 +420,10 @@ class RecoveryVerifyView(APIView):
             object_id=user.pk,
         )
         remaining = user.recovery_codes.filter(used_at__isnull=True).count()
-        return Response({"status": "ok", "user": _user_payload(user), "remaining": remaining})
+        return _set_portal_csrf_cookie(
+            request,
+            Response({"status": "ok", "user": _user_payload(user), "remaining": remaining}),
+        )
 
 
 def _challenge_user(request) -> User | None:
@@ -508,7 +512,9 @@ class PasskeyLoginFinishView(APIView):
             object_type="user",
             object_id=user.pk,
         )
-        return Response({"status": "ok", "user": _user_payload(user)})
+        return _set_portal_csrf_cookie(
+            request, Response({"status": "ok", "user": _user_payload(user)})
+        )
 
 
 class PasskeyRegisterStartView(APIView):
@@ -552,7 +558,9 @@ class PasskeyRegisterFinishView(APIView):
         # A first passkey is a second factor, so it also completes bootstrap.
         user.refresh_mfa_enabled()
         _finish_enrolment(request, user)
-        return Response({"status": "ok", "id": str(passkey.pk)}, status=201)
+        return _set_portal_csrf_cookie(
+            request, Response({"status": "ok", "id": str(passkey.pk)}, status=201)
+        )
 
 
 class PasskeyListView(APIView):
@@ -659,7 +667,9 @@ class TotpEnrollConfirmView(APIView):
         )
         # Enrolment is complete: promote the bootstrap session to a real one.
         _finish_enrolment(request, user)
-        return Response({"status": "ok", "recovery_codes": recovery}, status=201)
+        return _set_portal_csrf_cookie(
+            request, Response({"status": "ok", "recovery_codes": recovery}, status=201)
+        )
 
 
 class RecoveryRegenerateView(APIView):
